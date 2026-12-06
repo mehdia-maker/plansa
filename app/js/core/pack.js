@@ -2,6 +2,7 @@
  *  JSON + fichiers BrewPage (SDP/médias du diaporama seulement). */
 import { h, toast, openModal, ico } from "./dom.js";
 import { qrImg } from "./qr.js";
+import { uid } from "./id.js";
 import { vault, mediaIdsOf, okMediaMime } from "./vault.js";
 
 const LS = "agendact-pack";
@@ -9,6 +10,7 @@ const JSON_API = "https://brewpage.app/api/json";
 const FILES_API = "https://brewpage.app/api/files";
 const IMG_MAX = 5 * 1024 * 1024;
 const VID_MAX = 20 * 1024 * 1024;
+const JSON_BYTES = 720000;
 
 let ref = null;
 const files = new Map();
@@ -99,6 +101,114 @@ function fileApiUrl(meta) {
   return meta.ownerLink || `${FILES_API}/${ns}/${id}`;
 }
 
+function bytesToB64(bytes) {
+  const chunk = 0x8000;
+  let s = "";
+  for (let i = 0; i < bytes.length; i += chunk) {
+    s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(s);
+}
+
+function b64ToBytes(b64) {
+  const bin = atob(String(b64 || ""));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function compressImage(blob) {
+  if (typeof createImageBitmap !== "function") return blob;
+  let bmp;
+  try {
+    bmp = await createImageBitmap(blob);
+  } catch {
+    return blob;
+  }
+  try {
+    const s = Math.min(1, 1920 / bmp.width, 1080 / bmp.height);
+    const w = Math.max(1, Math.round(bmp.width * s));
+    const h = Math.max(1, Math.round(bmp.height * s));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return blob;
+    ctx.drawImage(bmp, 0, 0, w, h);
+    for (const q of [0.82, 0.7, 0.55, 0.4, 0.28]) {
+      const out = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", q));
+      if (out && out.size <= JSON_BYTES) return out;
+    }
+    return blob;
+  } finally {
+    bmp.close?.();
+  }
+}
+
+async function postJsonMedia(id, blob, mime, name) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const body = JSON.stringify({
+    v: 1,
+    app: "agendact-media",
+    id,
+    mime,
+    name: name || id,
+    data: bytesToB64(bytes),
+  });
+  if (body.length > 1048576) throw new Error("média trop lourd pour l'envoi en ligne");
+  const res = await fetch(`${JSON_API}?ttl=30`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body,
+  });
+  if (!res.ok) throw new Error("Envoi du média impossible");
+  const meta = await res.json();
+  if (!meta?.id) throw new Error("Envoi du média impossible");
+  return {
+    jsonNs: meta.namespace || "my",
+    jsonId: meta.id,
+    mime,
+    name: name || id,
+    size: blob.size,
+  };
+}
+
+async function blobFromRec(rec) {
+  if (rec?.jsonNs && rec?.jsonId) {
+    const res = await fetch(`${JSON_API}/${encodeURIComponent(rec.jsonNs)}/${encodeURIComponent(rec.jsonId)}`, {
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return null;
+    const doc = await res.json();
+    if (!doc?.data) return null;
+    return new Blob([b64ToBytes(doc.data)], { type: doc.mime || rec.mime || "application/octet-stream" });
+  }
+  if (rec?.url) {
+    try {
+      const res = await fetch(rec.url);
+      if (res.ok) return res.blob();
+    } catch { /* /api/files souvent bloqué hors brewpage.app */ }
+  }
+  return null;
+}
+
+async function hydrateFiles() {
+  await vault.open();
+  await Promise.all([...files.entries()].map(async ([id, rec]) => {
+    try {
+      if (await vault.getBlob(id)) {
+        await vault.blobUrl(id);
+        return;
+      }
+      const blob = await blobFromRec(rec);
+      if (!blob) return;
+      const mime = rec.mime || blob.type || "application/octet-stream";
+      await vault.putFile(new File([blob], rec.name || id, { type: mime }), { id });
+    } catch { /* média optionnel */ }
+  }));
+}
+
 async function readDoc() {
   const res = await fetch(`${JSON_API}/${encodeURIComponent(ref.ns)}/${encodeURIComponent(ref.id)}`, {
     cache: "no-store",
@@ -125,7 +235,7 @@ async function writeDoc(doc) {
 function applyFiles(map) {
   files.clear();
   for (const [id, rec] of Object.entries(map || {})) {
-    if (rec?.url) files.set(id, rec);
+    if (rec?.url || rec?.jsonId) files.set(id, rec);
   }
 }
 
@@ -139,6 +249,7 @@ export async function init() {
   try {
     const doc = await readDoc();
     applyFiles(doc.files);
+    await hydrateFiles();
     syncUrl();
   } catch {
     if (fromUrl()) throw new Error("Lien d'agenda illisible ou expiré.");
@@ -159,11 +270,16 @@ export async function create(state) {
     files: {},
     ts: Date.now(),
   };
-  const res = await fetch(`${JSON_API}?ttl=30`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify(doc),
-  });
+  let res;
+  try {
+    res = await fetch(`${JSON_API}?ttl=30`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(doc),
+    });
+  } catch {
+    throw new Error("Réseau indisponible. Réessayez.");
+  }
   if (res.status === 429) throw new Error("Service occupé. Réessayez.");
   if (!res.ok) throw new Error("Impossible de créer le lien d'agenda");
   const meta = await res.json();
@@ -184,6 +300,7 @@ export async function loadState() {
   if (!isOn()) return null;
   const doc = await readDoc();
   applyFiles(doc.files);
+  await hydrateFiles();
   return doc.state && typeof doc.state === "object" ? doc.state : {};
 }
 
@@ -205,72 +322,108 @@ export async function saveState(state) {
 }
 
 export function remoteUrl(id) {
-  return (id && files.get(id)?.url) || "";
+  const rec = id && files.get(id);
+  if (!rec || rec.jsonId) return "";
+  return rec.url || "";
 }
 
 export function cachedUrl(id) {
-  return remoteUrl(id) || vault.cachedUrl(id) || "";
+  return vault.cachedUrl(id) || remoteUrl(id) || "";
+}
+
+async function rememberFiles() {
+  if (!isOn()) return;
+  const doc = await readDoc().catch(() => ({ state: {}, files: {} }));
+  doc.files = Object.fromEntries(files);
+  doc.ts = Date.now();
+  if (doc.state == null) doc.state = {};
+  await writeDoc(doc);
 }
 
 async function pushBlob(id, blob, mime, name) {
   const type = mime || blob.type || "application/octet-stream";
   if (!okMediaMime(type)) throw new Error("Image (jpg, png, webp, gif) ou vidéo (mp4, webm) uniquement");
-  const max = type.startsWith("video/") ? VID_MAX : IMG_MAX;
-  if (blob.size > max) {
-    throw new Error(type.startsWith("video/") ? "20 Mo max par vidéo en ligne" : "5 Mo max par image en ligne");
+  if (type.startsWith("video/") && blob.size > VID_MAX) {
+    throw new Error("20 Mo max par vidéo en ligne");
   }
   const file = blob instanceof File ? blob : new File([blob], name || id, { type });
   try { await vault.putFile(file, { id }); } catch { /* cache optionnel */ }
-  const fd = new FormData();
-  fd.append("file", file, file.name || `${id}`);
-  const res = await fetch(`${FILES_API}?ttl=30`, { method: "POST", body: fd });
-  if (!res.ok) throw new Error("Envoi du média impossible");
-  const meta = await res.json();
-  const url = fileApiUrl(meta);
-  if (!url) throw new Error("Envoi du média impossible");
-  files.set(id, {
-    url,
-    mime: type,
-    name: file.name || id,
-    size: blob.size,
-    fileId: meta.id,
-    fileNs: meta.namespace || "my",
-  });
-  return { id, name: file.name || "media", mime: type, url, size: blob.size };
+
+  try {
+    if (blob.size > IMG_MAX && !type.startsWith("video/")) throw new Error("skip-files");
+    const fd = new FormData();
+    fd.append("file", file, file.name || `${id}`);
+    const res = await fetch(`${FILES_API}?ttl=30`, { method: "POST", body: fd });
+    if (res.ok) {
+      const meta = await res.json();
+      const url = fileApiUrl(meta);
+      if (url) {
+        files.set(id, {
+          url,
+          mime: type,
+          name: file.name || id,
+          size: blob.size,
+          fileId: meta.id,
+          fileNs: meta.namespace || "my",
+        });
+        return { id, name: file.name || "media", mime: type, url, size: blob.size };
+      }
+    }
+  } catch { /* /api/files refuse l'origine Render */ }
+
+  let payload = file;
+  let payloadMime = type;
+  if (type.startsWith("image/") && !/gif/i.test(type) && file.size > JSON_BYTES) {
+    const compressed = await compressImage(file);
+    if (compressed && compressed.size <= JSON_BYTES) {
+      payload = compressed;
+      payloadMime = compressed.type || "image/jpeg";
+    }
+  }
+  if (payload.size <= JSON_BYTES) {
+    const rec = await postJsonMedia(id, payload, payloadMime, file.name || id);
+    files.set(id, rec);
+    return { id, name: file.name || "media", mime: type, url: vault.cachedUrl(id), size: blob.size };
+  }
+  return { id, name: file.name || "media", mime: type, url: vault.cachedUrl(id), size: blob.size };
 }
 
 export async function addFile(file, { id } = {}) {
   await ensure();
-  const recId = id || undefined;
-  const local = await vault.putFile(file, recId ? { id: recId } : {}).catch(() => null);
-  const useId = local?.id || recId;
-  if (!useId) throw new Error("import impossible");
-  const blob = file instanceof Blob ? file : local && await vault.getBlob(useId);
-  await pushBlob(useId, blob || file, file.type, file.name);
-  if (isOn()) {
-    const doc = await readDoc().catch(() => ({ state: {}, files: {} }));
-    doc.files = Object.fromEntries(files);
-    doc.ts = Date.now();
-    if (doc.state == null) doc.state = {};
-    await writeDoc(doc);
-  }
-  return { id: useId, name: file.name || "media", mime: file.type, url: remoteUrl(useId) || local?.url, size: file.size };
+  await vault.open();
+  const recId = id || uid("img");
+  const local = await vault.putFile(file, { id: recId });
+  const useId = local.id;
+  try {
+    await pushBlob(useId, file, file.type, file.name);
+    await rememberFiles();
+  } catch { /* l'image reste dans le coffre de cet appareil */ }
+  const url = vault.cachedUrl(useId) || local.url || remoteUrl(useId);
+  if (!url) throw new Error("import impossible");
+  return { id: useId, name: file.name || "media", mime: file.type, url, size: file.size };
 }
 
 export async function putBlob(id, blob, mime, name) {
   await ensure();
-  return pushBlob(id, blob, mime, name);
+  const rec = await pushBlob(id, blob, mime, name);
+  try { await rememberFiles(); } catch { /* coffre local déjà à jour */ }
+  return rec;
 }
 
 export async function readBlob(id) {
-  const url = remoteUrl(id);
-  if (url) {
-    try {
-      const res = await fetch(url);
-      if (res.ok) return res.blob();
-    } catch { /* */ }
+  const fromVault = await vault.getBlob(id);
+  if (fromVault) return fromVault;
+  const rec = files.get(id);
+  if (rec) {
+    const blob = await blobFromRec(rec);
+    if (blob) {
+      try {
+        await vault.putFile(new File([blob], rec.name || id, { type: rec.mime || blob.type }), { id });
+      } catch { /* */ }
+      return blob;
+    }
   }
-  return vault.getBlob(id);
+  return null;
 }
 
 export async function syncUp(state) {

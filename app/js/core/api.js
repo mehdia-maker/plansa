@@ -58,6 +58,12 @@ function assertSlideFile(file) {
   }
 }
 
+async function keepLocal(file) {
+  if (file.size > vault.maxFile) throw new Error("25 Mo max par fichier (diaporama, pas un disque)");
+  await vault.open();
+  return vault.putFile(file);
+}
+
 export async function uploadFile(file) {
   assertSlideFile(file);
   if (cloud.isOn()) {
@@ -71,10 +77,13 @@ export async function uploadFile(file) {
     return req("/api/images", { method: "POST", body: JSON.stringify({ name: file.name, mime: file.type, data }) });
   }
   if (pack.isPublicHttps()) {
-    return pack.addFile(file);
+    try {
+      return await pack.addFile(file);
+    } catch {
+      return keepLocal(file);
+    }
   }
-  if (file.size > vault.maxFile) throw new Error("25 Mo max par fichier (diaporama, pas un disque)");
-  return vault.putFile(file);
+  return keepLocal(file);
 }
 
 export const api = {
@@ -143,7 +152,7 @@ export const api = {
   },
   imageUrl: (id) => {
     if (!id) return "";
-    return cloud.cachedUrl(id) || pack.cachedUrl(id) || vault.cachedUrl(id) || `/api/images/${id}`;
+    return cloud.cachedUrl(id) || pack.cachedUrl(id) || vault.cachedUrl(id) || (localOk ? `/api/images/${id}` : "");
   },
   async readBlob(id) {
     if (!id) return null;
