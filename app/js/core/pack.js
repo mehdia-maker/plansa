@@ -24,6 +24,11 @@ export function isPublicHttps() {
   return location.protocol === "https:" && !isLoopback();
 }
 
+function filesApiAllowed() {
+  const host = location.hostname;
+  return host === "brewpage.app" || host.endsWith(".brewpage.app");
+}
+
 export function isOn() {
   return !!(ref?.id && ref?.token);
 }
@@ -184,11 +189,11 @@ async function blobFromRec(rec) {
     if (!doc?.data) return null;
     return new Blob([b64ToBytes(doc.data)], { type: doc.mime || rec.mime || "application/octet-stream" });
   }
-  if (rec?.url) {
+  if (rec?.url && filesApiAllowed()) {
     try {
       const res = await fetch(rec.url);
       if (res.ok) return res.blob();
-    } catch { /* /api/files souvent bloqué hors brewpage.app */ }
+    } catch { /* /api/files refuse l'origine Render */ }
   }
   return null;
 }
@@ -349,27 +354,28 @@ async function pushBlob(id, blob, mime, name) {
   const file = blob instanceof File ? blob : new File([blob], name || id, { type });
   try { await vault.putFile(file, { id }); } catch { /* cache optionnel */ }
 
-  try {
-    if (blob.size > IMG_MAX && !type.startsWith("video/")) throw new Error("skip-files");
-    const fd = new FormData();
-    fd.append("file", file, file.name || `${id}`);
-    const res = await fetch(`${FILES_API}?ttl=30`, { method: "POST", body: fd });
-    if (res.ok) {
-      const meta = await res.json();
-      const url = fileApiUrl(meta);
-      if (url) {
-        files.set(id, {
-          url,
-          mime: type,
-          name: file.name || id,
-          size: blob.size,
-          fileId: meta.id,
-          fileNs: meta.namespace || "my",
-        });
-        return { id, name: file.name || "media", mime: type, url, size: blob.size };
+  if (filesApiAllowed() && (type.startsWith("video/") || blob.size <= IMG_MAX)) {
+    try {
+      const fd = new FormData();
+      fd.append("file", file, file.name || `${id}`);
+      const res = await fetch(`${FILES_API}?ttl=30`, { method: "POST", body: fd });
+      if (res.ok) {
+        const meta = await res.json();
+        const url = fileApiUrl(meta);
+        if (url) {
+          files.set(id, {
+            url,
+            mime: type,
+            name: file.name || id,
+            size: blob.size,
+            fileId: meta.id,
+            fileNs: meta.namespace || "my",
+          });
+          return { id, name: file.name || "media", mime: type, url, size: blob.size };
+        }
       }
-    }
-  } catch { /* /api/files refuse l'origine Render */ }
+    } catch { /* origin brewpage uniquement */ }
+  }
 
   let payload = file;
   let payloadMime = type;

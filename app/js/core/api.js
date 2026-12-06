@@ -64,26 +64,42 @@ async function keepLocal(file) {
   return vault.putFile(file);
 }
 
+function uploadErr(err) {
+  const m = String(err?.message || err || "");
+  if (/failed to fetch|networkerror|load failed|invalid cors/i.test(m)) {
+    return new Error("Image enregistrée sur cet appareil. L'envoi en ligne a échoué.");
+  }
+  return err instanceof Error ? err : new Error(m || "import impossible");
+}
+
 export async function uploadFile(file) {
   assertSlideFile(file);
-  if (cloud.isOn()) {
-    if (file.size > vault.maxFile) throw new Error("25 Mo max par fichier");
-    return cloud.uploadFile(file);
-  }
-  if (await probeLocal()) {
-    if (file.size > 64 * 1024 * 1024) throw new Error("fichier trop lourd (64 Mo max)");
-    if (file.type.startsWith("video/") || file.size > 3 * 1024 * 1024) return uploadMedia(file);
-    const data = await fileToDataUrl(file);
-    return req("/api/images", { method: "POST", body: JSON.stringify({ name: file.name, mime: file.type, data }) });
-  }
-  if (pack.isPublicHttps()) {
-    try {
-      return await pack.addFile(file);
-    } catch {
-      return keepLocal(file);
+  try {
+    if (cloud.isOn()) {
+      if (file.size > vault.maxFile) throw new Error("25 Mo max par fichier");
+      return await cloud.uploadFile(file);
     }
+    if (await probeLocal()) {
+      if (file.size > 64 * 1024 * 1024) throw new Error("fichier trop lourd (64 Mo max)");
+      if (file.type.startsWith("video/") || file.size > 3 * 1024 * 1024) return await uploadMedia(file);
+      const data = await fileToDataUrl(file);
+      return await req("/api/images", { method: "POST", body: JSON.stringify({ name: file.name, mime: file.type, data }) });
+    }
+    if (pack.isPublicHttps()) {
+      try {
+        return await pack.addFile(file);
+      } catch (err) {
+        try {
+          return await keepLocal(file);
+        } catch {
+          throw uploadErr(err);
+        }
+      }
+    }
+    return await keepLocal(file);
+  } catch (err) {
+    throw uploadErr(err);
   }
-  return keepLocal(file);
 }
 
 export const api = {

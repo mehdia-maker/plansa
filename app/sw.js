@@ -1,5 +1,5 @@
 /* Agendact — copie hors-ligne de l'app et des médias du compte. */
-const SHELL = "agendact-shell-v9";
+const SHELL = "agendact-shell-v10";
 const MEDIA = "agendact-media-v1";
 
 self.addEventListener("install", (event) => {
