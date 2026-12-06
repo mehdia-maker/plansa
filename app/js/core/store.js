@@ -22,7 +22,7 @@ const DEFAULTS = {
     nowEvent: true,
   },
   agenda: {
-    title: "Plansa",
+    title: "Agendact",
     subtitle: "",
     weekStartsOn: 1,
     showWeekends: true,

@@ -10,7 +10,7 @@ import { openSendModal } from "./pair.js";
 import * as pack from "./pack.js";
 
 function copyName() {
-  return `plansa-${new Date().toISOString().slice(0, 10)}.json`;
+  return `agendact-${new Date().toISOString().slice(0, 10)}.json`;
 }
 
 function saveBlob(blob, name) {
@@ -42,7 +42,7 @@ export async function buildCopy() {
   }
   const pack = {
     v: 1,
-    app: "plansa",
+    app: "agendact",
     exportedAt: new Date().toISOString(),
     state,
     files,
@@ -66,8 +66,8 @@ export async function downloadCopy() {
 
 export async function importCopy(file) {
   const pack = JSON.parse(await file.text());
-  if (!["plansa", "agendact"].includes(pack?.app) || !pack.state || typeof pack.state !== "object") {
-    throw new Error("Ce n'est pas une copie Plansa");
+  if (!["agendact", "plansa", "ecranplan"].includes(pack?.app) || !pack.state || typeof pack.state !== "object") {
+    throw new Error("Ce n'est pas une copie Agendact");
   }
   const list = Array.isArray(pack.files) ? pack.files : [];
   if (list.length > vault.maxFiles) throw new Error("Trop de médias dans ce fichier (40 max)");

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Génère Agendact.ico (icône Plansa, calendrier cuivre, fond sombre). Stdlib uniquement."""
+"""Génère Agendact.ico (icône Agendact, calendrier cuivre, fond sombre). Stdlib uniquement."""
 from __future__ import annotations
 
 import struct

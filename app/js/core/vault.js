@@ -118,10 +118,10 @@ export const vault = {
   async assertRoom(extraBytes = 0) {
     const u = await this.usage();
     if (u.files >= MAX_FILES) {
-      throw new Error("Trop de médias (40 max). Plansa n'est pas un disque : retirez-en un.");
+      throw new Error("Trop de médias (40 max). Agendact n'est pas un disque : retirez-en un.");
     }
     if (u.bytes + extraBytes > MAX_BYTES) {
-      throw new Error("150 Mo max sur cet appareil. Plansa n'est pas un lieu de stockage.");
+      throw new Error("150 Mo max sur cet appareil. Agendact n'est pas un lieu de stockage.");
     }
   },
   async putFile(file, { id } = {}) {

@@ -1,4 +1,4 @@
-# Architecture Plansa
+# Architecture Agendact
 
 Objectif : **ajouter ou retirer une fonction en 2 minutes**, sans chercher dans tout le projet.
 
@@ -25,7 +25,7 @@ Le serveur local sert `app/` et expose :
 | `api.js` | Drive, sinon lien d'agenda (HTTPS), sinon Python local, sinon coffre |
 | `lan.js` | Adresse Wi-Fi du PC pour téléphone / tablette (`-Local`) |
 | `pack.js` | Lien d'agenda en ligne (JSON + fichiers), PC éteint |
-| `cloud.js` | Google Drive optionnel : GIS, dossier `Plansa/` |
+| `cloud.js` | Google Drive optionnel : GIS, dossier `Agendact/` |
 | `vault.js` | IndexedDB : agenda + médias du diaporama (pas un disque) |
 | `pair.js` | QR / lien WebRTC : envoi PC → téléphone, barre de chargement |
 | `contact.js` | Message + image/PDF vers l'auteur, sans afficher l'adresse |

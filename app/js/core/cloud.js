@@ -4,7 +4,7 @@ import { vault } from "./vault.js";
 
 const LS_CLIENT = "agendact-google-client";
 const LS_SESSION = "agendact-google-session";
-const FOLDER_NAME = "Plansa";
+const FOLDER_NAME = "Agendact";
 const STATE_NAME = "agendact-state.json";
 const SCOPE = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email";
 const MIME_EXT = {

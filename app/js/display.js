@@ -151,7 +151,7 @@ function buildSlides(st) {
     list.push({
       kind: "empty",
       event: {
-        title: st.agenda?.title || "Plansa",
+        title: st.agenda?.title || "Agendact",
         overlays: [],
       },
       durationMs: 8000,

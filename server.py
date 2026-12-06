@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Plansa — serveur local (stdlib uniquement).
+# Agendact — serveur local (stdlib uniquement).
 # API + fichiers statiques. Pour ajouter une route : table ROUTES plus bas.
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ DEFAULT_STATE = {
         "nowEvent": True,
     },
     "agenda": {
-        "title": "Plansa",
+        "title": "Agendact",
         "subtitle": "Planning écran",
         "weekStartsOn": 1,
         "showWeekends": True,
@@ -244,7 +244,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/health":
             code, ct, body = json_bytes({
                 "ok": True,
-                "app": "plansa",
+                "app": "agendact",
                 "port": PORT,
                 "host": HOST,
                 "lan": lan_ip(),
@@ -420,12 +420,12 @@ def main() -> None:
         httpd = AppServer((HOST, PORT), Handler)
     except OSError as exc:
         if port_open():
-            say(f"Plansa deja lance  http://127.0.0.1:{PORT}/")
+            say(f"Agendact deja lance  http://127.0.0.1:{PORT}/")
             sys.exit(0)
         say(f"port {PORT} indisponible: {exc}")
         sys.exit(1)
     lan = lan_ip()
-    say(f"Plansa  http://127.0.0.1:{PORT}/")
+    say(f"Agendact  http://127.0.0.1:{PORT}/")
     if lan and lan != "127.0.0.1":
         say(f"telephone / tablette  http://{lan}:{PORT}/")
     try:

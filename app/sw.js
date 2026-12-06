@@ -1,5 +1,5 @@
-/* Plansa — copie hors-ligne de l'app et des médias du compte. */
-const SHELL = "agendact-shell-v6";
+/* Agendact — copie hors-ligne de l'app et des médias du compte. */
+const SHELL = "agendact-shell-v8";
 const MEDIA = "agendact-media-v1";
 
 self.addEventListener("install", (event) => {

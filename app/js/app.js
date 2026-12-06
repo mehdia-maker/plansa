@@ -1,5 +1,5 @@
 /**
- * Point d'entrée Plansa.
+ * Point d'entrée Agendact.
  * Pour ajouter une fonction : import + register() ci-dessous.
  * Pour retirer : commenter le register, ou Paramètres → Fonctions.
  */

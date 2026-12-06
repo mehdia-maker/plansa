@@ -31,7 +31,7 @@ async function sendContact({ text, file, from, reply, trap }) {
   }
   const bp = await waitBp();
   const s = await bp.state();
-  if (!s) throw new Error("Contact indisponible ici. Ouvrez Plansa en ligne.");
+  if (!s) throw new Error("Contact indisponible ici. Ouvrez Agendact en ligne.");
   const col = s.col("contact");
   let attachment = null;
   if (file) {

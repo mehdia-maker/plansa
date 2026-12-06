@@ -154,7 +154,7 @@ export function stripUrl() {
 export async function create(state) {
   const doc = {
     v: 1,
-    app: "plansa",
+    app: "agendact",
     state: state && typeof state === "object" ? state : {},
     files: {},
     ts: Date.now(),
@@ -195,7 +195,7 @@ export async function saveState(state) {
   }
   await writeDoc({
     v: 1,
-    app: "plansa",
+    app: "agendact",
     state,
     files: Object.fromEntries(files),
     ts: Date.now(),

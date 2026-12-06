@@ -17,7 +17,7 @@ def request(method: str, url: str, *, data: bytes | None = None, headers: dict |
     req = urllib.request.Request(
         url,
         data=data,
-        headers={"User-Agent": "Plansa-publish/1.0", "Accept": "application/json", **(headers or {})},
+        headers={"User-Agent": "Agendact-publish/1.0", "Accept": "application/json", **(headers or {})},
         method=method,
     )
     try:

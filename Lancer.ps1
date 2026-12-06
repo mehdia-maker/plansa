@@ -1,8 +1,8 @@
-# Plansa — ouvre l'app en ligne (PC éteint OK). -Local pour le Python Wi-Fi.
+# Agendact — ouvre l'app en ligne (PC éteint OK). -Local pour le Python Wi-Fi.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $port = if ($env:SERT_PORT) { [int]$env:SERT_PORT } else { 4848 }
-$public = "https://plansa.onrender.com/"
+$public = "https://agendact.onrender.com/"
 $hostFile = Join-Path $root "app\host.json"
 if (Test-Path -LiteralPath $hostFile) {
     try {
@@ -27,7 +27,7 @@ function Show-Fail([string]$msg) {
     Write-Log "ERREUR $msg"
     try {
         $w = New-Object -ComObject WScript.Shell
-        $w.Popup($msg, 12, "Plansa", 16) | Out-Null
+        $w.Popup($msg, 12, "Agendact", 16) | Out-Null
     } catch {}
 }
 
@@ -89,7 +89,7 @@ if ($wantLocal) {
     if (-not (Test-Up)) {
         $py = Find-Python
         if (-not $py) {
-            Show-Fail "Python introuvable. Installez Python 3 puis relancez Plansa."
+            Show-Fail "Python introuvable. Installez Python 3 puis relancez Agendact."
             exit 1
         }
         Write-Log "python $py"
@@ -101,7 +101,7 @@ if ($wantLocal) {
             if (Test-Up) { $ok = $true; break }
         }
         if (-not $ok) {
-            Show-Fail "Plansa n'a pas demarre sur $url"
+            Show-Fail "Agendact n'a pas demarre sur $url"
             exit 1
         }
     }
@@ -110,7 +110,7 @@ if ($wantLocal) {
 
 Write-Log "ouvre $url"
 Open-App
-Write-Host "Plansa  $url"
+Write-Host "Agendact  $url"
 if ($wantLocal) {
     try {
         $h = Invoke-RestMethod -Uri $health -TimeoutSec 2

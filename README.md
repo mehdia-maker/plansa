@@ -1,8 +1,8 @@
-# Plansa
+# Agendact
 
 Application pour composer un planning visuel (images, texte, emoji, GIF, vidéo) et le **projeter sur un écran** en boucle, comme une vidéo pub.
 
-Adresse publique : **https://plansa.onrender.com/** (Render). Double-clic `Lancer.bat` ouvre l'app **en ligne**. Le PC peut rester éteint. `.\Lancer.ps1 -Local` relance le Python Wi-Fi si besoin. Publication : `python tools/publish.py`.
+Adresse publique : **https://agendact.onrender.com/** (Render). Double-clic `Lancer.bat` ouvre l'app **en ligne**. Le PC peut rester éteint. `.\Lancer.ps1 -Local` relance le Python Wi-Fi si besoin. Publication : `python tools/publish.py`.
 
 ---
 
@@ -36,13 +36,13 @@ Adresse publique : **https://plansa.onrender.com/** (Render). Double-clic `Lance
 ## Comment l'app fonctionne (rapide)
 
 ```
-Lancer.ps1      →  URL publique (BrewPage) par défaut
+Lancer.ps1      →  URL publique (Render) par défaut
 Lancer.ps1 -Local → server.py (port 4848)  /api/state  /api/images  /api/media
 Navigateur      →  app.js  (store + fonctions)
 Écran           →  display.html  (même agenda, tablette allumée)
 ```
 
-- **Données** : un seul objet JSON (événements, bibliothèque, réglages, flags de fonctions). En local : `data/db.json`. Connecté à Google : dossier `Plansa/` dans **votre** Drive.
+- **Données** : un seul objet JSON (événements, bibliothèque, réglages, flags de fonctions). En local : `data/db.json`. Connecté à Google : dossier `Agendact/` dans **votre** Drive.
 - **Diapo** : `js/core/slide.js` dessine la même image partout (éditeur, bibliothèque, écran).
 - **Navigation** : `navigate("agenda")`, `navigate("editor", { id })`.
 - **Communication interne** : `js/core/bus.js` si une fonction doit parler à une autre sans import circulaire.
@@ -71,7 +71,7 @@ Pas besoin de compte. Le lien en ligne porte le planning et les médias du diapo
 | **QR / envoi direct** | Secours si les appareils ne sont pas sur le même Wi-Fi (les deux allumés). |
 | **Cet appareil** | Sans serveur : coffre navigateur. 25 Mo / fichier, 40 médias, 150 Mo. |
 | **Copie à emporter** | Fichier `.json` que *vous* rangez (USB, Fichiers, mail). |
-| **Google Drive** | Optionnel. Dossier `Plansa/` dans *votre* Drive. |
+| **Google Drive** | Optionnel. Dossier `Agendact/` dans *votre* Drive. |
 
 Uniquement jpg, png, webp, gif, mp4, webm — pour les diapos, pas pour stocker n'importe quoi.
 

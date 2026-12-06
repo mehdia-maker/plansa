@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: plansa
+    name: agendact
     runtime: static
     repo: https://github.com/mehdia-maker/plansa
     branch: main

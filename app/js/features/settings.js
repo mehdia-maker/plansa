@@ -171,7 +171,7 @@ function cloudForm() {
     ),
     shareBar(shareUrl, { allowImport: true, onImport: () => paint() }),
     h("section", { class: "panel is-tight" },
-      h("h3", { class: "row" }, ico("cloud"), "Google Drive", infoDot("Si vous avez Gmail : le même agenda se met à jour tout seul. Les fichiers restent DANS VOTRE Drive, dossier Plansa. Sans Google, utilisez la copie à emporter.")),
+      h("h3", { class: "row" }, ico("cloud"), "Google Drive", infoDot("Si vous avez Gmail : le même agenda se met à jour tout seul. Les fichiers restent DANS VOTRE Drive, dossier Agendact. Sans Google, utilisez la copie à emporter.")),
       on
         ? h("p", { class: "lede" }, `Connecté : ${p?.email || "Google"}.`)
         : h("p", { class: "lede" }, "Inutile si vous n'avez pas Google. iPhone : même compte Gmail, ou une copie à emporter."),

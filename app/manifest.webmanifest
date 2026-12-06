@@ -1,6 +1,6 @@
 {
-  "name": "Plansa",
-  "short_name": "Plansa",
+  "name": "Agendact",
+  "short_name": "Agendact",
   "description": "Planning visuel — tablette, téléphone et PC, un même compte.",
   "start_url": "/",
   "scope": "/",

@@ -1,4 +1,4 @@
-' Plansa — lanceur silencieux (pas de fenetre noire).
+' Agendact — lanceur silencieux (pas de fenetre noire).
 Option Explicit
 Dim fso, sh, root, cmd
 Set fso = CreateObject("Scripting.FileSystemObject")

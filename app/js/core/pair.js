@@ -61,7 +61,7 @@ function step(icon, n, text) {
 async function shareLink(url) {
   try {
     if (navigator.share) {
-      await navigator.share({ title: "Ouvrir Plansa", url });
+      await navigator.share({ title: "Ouvrir Agendact", url });
       return;
     }
   } catch (err) {
@@ -69,7 +69,7 @@ async function shareLink(url) {
   }
   try {
     await navigator.clipboard.writeText(url);
-    toast("Collez dans un message : le téléphone ouvre Plansa");
+    toast("Collez dans un message : le téléphone ouvre Agendact");
   } catch {
     toast("Touchez la ligne, puis Copier");
   }
@@ -523,7 +523,7 @@ export async function runReceive(rawId) {
   overlay.append(
     h("div", { class: "pair-card" },
       h("span", { class: "picto picto-download", "aria-hidden": "true" }),
-      h("p", { class: "kicker" }, "Plansa"),
+      h("p", { class: "kicker" }, "Agendact"),
       h("h1", {}, "Réception du planning"),
       h("p", { class: "lede" }, "Les photos arrivent ici. Laissez l'écran ouvert."),
       prog.wrap,
