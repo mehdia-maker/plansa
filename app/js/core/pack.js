@@ -1,7 +1,8 @@
 /** Lien d'agenda en ligne : même planning sur 4G et PC, sans Google.
  *  JSON + fichiers BrewPage (SDP/médias du diaporama seulement). */
-import { h, toast, openModal, ico } from "./dom.js";
+import { h, toast, openModal } from "./dom.js";
 import { qrImg } from "./qr.js";
+import { urlField } from "./pair.js";
 import { uid } from "./id.js";
 import { vault, mediaIdsOf, okMediaMime } from "./vault.js";
 
@@ -474,30 +475,12 @@ export async function shareOrCreate(state) {
 
 export function openShareModal() {
   const qrWrap = h("div", { class: "pair-qr-wrap" });
-  const linkEl = h("input", { type: "text", readOnly: true, value: "Préparation du lien…", class: "pair-link" });
-  const hint = h("p", { class: "lede" }, "Scannez le carré. C'est votre planning, même si le PC est éteint.");
+  const links = urlField(shareUrl());
+  const hint = h("p", { class: "lede" }, "Scannez le carré, ou copiez le lien.");
   const body = h("div", { class: "col pair-send" },
     hint,
     qrWrap,
-    h("div", { class: "row wrap" },
-      h("button", {
-        type: "button",
-        class: "btn talk primary",
-        onClick: async () => {
-          try {
-            await navigator.clipboard.writeText(linkEl.value);
-            toast("Prêt à coller sur le téléphone");
-          } catch {
-            linkEl.select();
-            toast("Copiez le lien");
-          }
-        },
-      }, ico("copy"), "Copier"),
-    ),
-    h("details", { class: "share-more" },
-      h("summary", {}, "Autre moyen"),
-      linkEl,
-    ),
+    links.box,
   );
   openModal({
     title: "Même agenda partout",
@@ -509,14 +492,14 @@ export function openShareModal() {
     try {
       const { store } = await import("./store.js");
       const url = await shareOrCreate(store.get());
-      linkEl.value = url;
+      links.set(url);
       try {
         qrWrap.replaceChildren(qrImg(url, { size: 240, alt: "Carré à scanner", class: "pair-qr" }));
       } catch {
         qrWrap.replaceChildren(h("p", { class: "muted" }, "Copiez le lien ci-dessous."));
       }
     } catch (err) {
-      linkEl.value = "";
+      links.set("");
       toast(err.message || "lien impossible", "err");
     }
   })();

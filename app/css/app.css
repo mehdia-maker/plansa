@@ -243,8 +243,11 @@ img { max-width: 100%; }
 .pair-qr { display: block; width: 240px; height: 240px; }
 .pair-link {
   font-family: ui-monospace, Consolas, monospace;
-  font-size: 12px;
+  font-size: 13px;
   width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  word-break: break-all;
 }
 .pair-progress-wrap { gap: 8px; }
 .pair-progress {
@@ -1999,6 +2002,13 @@ input.is-ghost:focus {
 .ico-chat, .picto-chat { --ico: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linejoin='round'><path d='M5 6h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-4 3v-3H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z'/></svg>"); }
 
 .share-board { display: flex; flex-direction: column; gap: 14px; }
+.share-link-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.share-link-box .label { margin: 0; }
 .share-hero {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -2316,6 +2326,7 @@ input.is-ghost:focus {
     gap: 14px;
   }
   .share-copy { width: 100%; }
+  .share-link-box { width: 100%; text-align: left; }
   .share-copy strong { font-size: 18px; }
   .share-copy p {
     margin: 4px 0 8px;

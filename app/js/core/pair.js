@@ -59,6 +59,7 @@ function step(icon, n, text) {
 }
 
 async function shareLink(url) {
+  if (!url || !/^https?:/i.test(url)) return;
   try {
     if (navigator.share) {
       await navigator.share({ title: "Ouvrir Agendact", url });
@@ -69,21 +70,65 @@ async function shareLink(url) {
   }
   try {
     await navigator.clipboard.writeText(url);
-    toast("Collez dans un message : le téléphone ouvre Agendact");
+    toast("Lien copié");
   } catch {
     toast("Touchez la ligne, puis Copier");
   }
 }
 
+export function urlField(initial = "") {
+  let current = /^https?:/i.test(initial) ? initial : "";
+  const input = h("input", {
+    type: "text",
+    readOnly: true,
+    value: current || "Préparation du lien…",
+    class: "pair-link",
+    onFocus: (e) => e.target.select(),
+  });
+  const copyBtn = h("button", {
+    type: "button",
+    class: "btn talk primary",
+    onClick: async () => {
+      if (!current) return;
+      try {
+        await navigator.clipboard.writeText(current);
+        toast("Lien copié");
+      } catch {
+        input.select();
+        toast("Sélectionnez le lien, puis Copier");
+      }
+    },
+  }, ico("copy"), "Copier le lien");
+  const sendBtn = h("button", {
+    type: "button",
+    class: "btn talk ghost",
+    onClick: () => shareLink(current),
+  }, ico("send"), "Envoyer");
+  function set(url) {
+    current = /^https?:/i.test(url) ? url : "";
+    input.value = current || "Préparation du lien…";
+    copyBtn.disabled = !current;
+    sendBtn.disabled = !current;
+  }
+  set(initial);
+  const box = h("div", { class: "share-link-box" },
+    h("p", { class: "label" }, "Lien"),
+    input,
+    h("div", { class: "row wrap" }, copyBtn, sendBtn),
+  );
+  return { box, input, set };
+}
+
 export function shareVisual(url, { loop = false, online = false } = {}) {
+  const ready = !loop && /^https?:/i.test(url || "");
   const note = online
     ? "Le PC peut être éteint. C'est le même planning en 4G."
     : "Les photos restent sur le PC. WhatsApp n'a pas à les porter.";
-  const step3 = loop
-    ? (online ? "Le carré arrive quand le lien est prêt" : "Le carré arrive quand le PC est allumé")
-    : "Visez le carré — tout est déjà là";
+  const step3 = ready
+    ? "Visez le carré, ou copiez le lien"
+    : (online ? "Le lien arrive tout seul" : "Le carré arrive quand le PC est allumé");
   let qrNode;
-  if (loop) {
+  if (!ready) {
     qrNode = h("div", { class: "share-qr is-off", title: "Le carré apparaît tout seul" },
       h("div", { class: "share-scene", "aria-hidden": "true" },
         h("i", { class: "share-scene-pc" }),
@@ -94,9 +139,10 @@ export function shareVisual(url, { loop = false, online = false } = {}) {
     try {
       qrNode = h("div", { class: "share-qr is-lg" }, qrImg(url, { size: 240, alt: "Carré à scanner avec le téléphone", class: "pair-qr" }));
     } catch {
-      qrNode = h("div", { class: "share-qr is-off" }, h("p", { class: "muted" }, "Copiez le lien dans Paramètres."));
+      qrNode = h("div", { class: "share-qr is-off" }, h("p", { class: "muted" }, "Copiez le lien ci-dessous."));
     }
   }
+  const links = urlField(ready ? url : "");
   return h("div", { class: "share-board" },
     h("div", { class: "share-hero" },
       qrNode,
@@ -110,6 +156,7 @@ export function shareVisual(url, { loop = false, online = false } = {}) {
         ),
       ),
     ),
+    links.box,
   );
 }
 
@@ -426,24 +473,16 @@ export function pairIdFromUrl() {
 export function openSendModal() {
   const prog = progressBox();
   const qrWrap = h("div", { class: "pair-qr-wrap share-qr is-lg" });
-  const linkEl = h("input", { type: "text", readOnly: true, value: "Préparation…", class: "pair-link" });
+  const links = urlField("");
   const hint = h("ol", { class: "share-steps" },
     step("phone", "1", "Prenez l'autre téléphone"),
     step("camera", "2", "Ouvrez l'appareil photo"),
-    step("check", "3", "Visez le carré — les photos arrivent"),
+    step("check", "3", "Visez le carré, ou copiez le lien"),
   );
   const body = h("div", { class: "col pair-send" },
     hint,
     qrWrap,
-    h("details", { class: "share-more" },
-      h("summary", {}, "Sans appareil photo"),
-      h("p", { class: "muted" }, "Envoyez ça par message."),
-      h("button", {
-        type: "button",
-        class: "btn talk ghost",
-        onClick: () => shareLink(linkEl.value),
-      }, ico("send"), "Envoyer par message"),
-    ),
+    links.box,
     prog.wrap,
   );
   let stopped = false;
@@ -478,7 +517,7 @@ export function openSendModal() {
         return;
       }
       const url = pairUrl(box.ns, box.id, box.token);
-      linkEl.value = url;
+      links.set(url);
       qrWrap.replaceChildren(qrImg(url, { size: 240, alt: "Carré à scanner avec le téléphone", class: "pair-qr" }));
       prog.set(0, "Le téléphone vise le carré…");
       const deadline = Date.now() + 90000;
