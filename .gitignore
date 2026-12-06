@@ -1,0 +1,9 @@
+data/
+tools/node/
+__pycache__/
+*.pyc
+.env
+.secrets
+data/secrets.json
+*.log
+.edge-ud/

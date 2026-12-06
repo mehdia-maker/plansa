@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Plansa — Écran</title>
+  <link rel="stylesheet" href="/css/display.css" />
+</head>
+<body>
+  <div id="screen"></div>
+  <div id="chrome">
+    <div class="left">
+      <div id="brand"></div>
+      <div id="venue" hidden></div>
+    </div>
+    <div class="right">
+      <div id="event-when" hidden>
+        <span class="chrome-label">Événement</span>
+        <div id="when"></div>
+      </div>
+      <div id="now-clock" hidden>
+        <span class="chrome-label">Maintenant</span>
+        <div id="clock"></div>
+      </div>
+      <button type="button" id="fs" title="Plein écran">Plein écran</button>
+    </div>
+  </div>
+  <div id="edit-sheet" hidden></div>
+  <div id="dock">
+    <button type="button" id="dock-prev" class="dock-btn" title="Précédent">◀</button>
+    <button type="button" id="dock-play" class="dock-btn" title="Lecture">▶</button>
+    <button type="button" id="dock-pause" class="dock-btn" title="Pause">❚❚</button>
+    <button type="button" id="dock-next" class="dock-btn" title="Suivant">▶▶</button>
+    <div id="bar"><div id="progress"></div></div>
+    <span id="dock-title"></span>
+    <button type="button" id="dock-edit" class="dock-btn dock-edit" title="Modifier les éléments sur l'image">✎ Modifier</button>
+  </div>
+  <script type="module" src="/js/display.js"></script>
+</body>
+</html>
