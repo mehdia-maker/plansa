@@ -76,6 +76,25 @@ button, .chip, .rail-item, .lib-card, .panel, .settings-tab, .tl-card, .anim-ev,
 }
 img { max-width: 100%; }
 .slide img, .slide-bg img, .ov-image img { max-width: none; }
+img, video {
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
+.has-ctx, .event-card, .week-event, .lib-card, .day-cell, .week-col {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+.slide-frame, .style-preview { touch-action: none; }
+.has-ctx.is-holding,
+.event-card.is-holding,
+.week-event.is-holding,
+.lib-card.is-holding,
+.day-cell.is-holding {
+  outline: 2px solid var(--copper);
+  outline-offset: 2px;
+}
 
 #app {
   display: grid;

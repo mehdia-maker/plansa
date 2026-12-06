@@ -33,22 +33,25 @@ export function ico(name) {
 }
 
 const HOLD_MS = 520;
+const HOLD_HINT_MS = 160;
 const HOLD_PX = 14;
 const HOLD_PX_COARSE = 22;
 const ctxHandlers = new WeakMap();
 let holdTimer = 0;
+let holdHintTimer = 0;
 let holdStartX = 0;
 let holdStartY = 0;
 let holdArmed = false;
 let holdLocked = false;
 let holdEl = null;
+let holdPtr = null;
 let swallowClickUntil = 0;
 
 function isTouchPtr(e) {
   const t = e?.pointerType;
   if (t === "touch" || t === "pen") return true;
-  if (t === "mouse") return false;
-  return isCoarsePointer();
+  if (t === "mouse" && !isCoarsePointer()) return false;
+  return isCoarsePointer() || !t;
 }
 
 function isCoarsePointer() {
@@ -67,8 +70,12 @@ function isTypingTarget(node) {
   return !!node?.closest?.("input, textarea, select, [contenteditable='true']");
 }
 
-function swallowClicks(ms = 700) {
+function swallowClicks(ms = 800) {
   swallowClickUntil = Math.max(swallowClickUntil, Date.now() + ms);
+}
+
+function markHolding(on) {
+  holdEl?.classList.toggle("is-holding", !!on);
 }
 
 function clearHoldTimer() {
@@ -76,6 +83,11 @@ function clearHoldTimer() {
     clearTimeout(holdTimer);
     holdTimer = 0;
   }
+  if (holdHintTimer) {
+    clearTimeout(holdHintTimer);
+    holdHintTimer = 0;
+  }
+  markHolding(false);
   holdArmed = false;
 }
 
@@ -102,6 +114,15 @@ function holdFake(e, el) {
   };
 }
 
+function blockNextClick(el) {
+  const block = (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+  };
+  el.addEventListener("click", block, true);
+  setTimeout(() => el.removeEventListener("click", block, true), 900);
+}
+
 function fireHold(e, el) {
   const handler = ctxHandlers.get(el);
   if (!handler || el._holdFired) return;
@@ -109,45 +130,58 @@ function fireHold(e, el) {
   holdArmed = false;
   holdLocked = true;
   el._holdFired = true;
+  markHolding(false);
   swallowClicks(900);
+  blockNextClick(el);
+  try { el.releasePointerCapture?.(holdPtr); } catch { /* déjà libéré */ }
   try { navigator.vibrate?.(12); } catch { /* pas de vibreur */ }
   handler(holdFake(e, el));
 }
 
 function onHoldPointerDown(e) {
-  if (!isTouchPtr(e)) return;
+  if (e.isPrimary === false) return;
   if (e.button && e.button !== 0) return;
+  if (!isTouchPtr(e) && !isCoarsePointer()) return;
   if (isTypingTarget(e.target)) return;
-  if (e.target.closest?.(".ctx-menu, .add-fold, .fly-select, .fold.is-flyout")) return;
+  if (e.target.closest?.(".ctx-menu, .add-fold, .fly-select, .fold.is-flyout, .emoji-pop")) return;
   const el = nearestCtxTarget(e.target);
   if (!el || !ctxHandlers.get(el)) return;
   el._holdFired = false;
   holdEl = el;
+  holdPtr = e.pointerId;
   holdArmed = true;
   holdStartX = e.clientX;
   holdStartY = e.clientY;
   clearTimeout(holdTimer);
+  clearTimeout(holdHintTimer);
   try { el.setPointerCapture?.(e.pointerId); } catch { /* capture optionnelle */ }
+  holdHintTimer = setTimeout(() => markHolding(true), HOLD_HINT_MS);
   holdTimer = setTimeout(() => fireHold(e, el), HOLD_MS);
 }
 
 function onHoldPointerMove(e) {
   if (!holdArmed) return;
+  if (holdPtr != null && e.pointerId !== holdPtr) return;
   if (Math.hypot(e.clientX - holdStartX, e.clientY - holdStartY) > holdSlop()) {
+    try { holdEl?.releasePointerCapture?.(holdPtr); } catch { /* déjà libéré */ }
     clearHoldTimer();
     holdEl = null;
+    holdPtr = null;
   }
 }
 
-function onHoldPointerUp() {
+function onHoldPointerUp(e) {
+  if (holdPtr != null && e?.pointerId != null && e.pointerId !== holdPtr && e.type !== "pointercancel") return;
   const el = holdEl;
   const fired = !!(el && el._holdFired);
+  try { el?.releasePointerCapture?.(holdPtr); } catch { /* déjà libéré */ }
   clearHoldTimer();
   holdLocked = false;
   holdEl = null;
+  holdPtr = null;
   if (fired) {
-    swallowClicks(700);
-    setTimeout(() => { el._holdFired = false; }, 700);
+    swallowClicks(800);
+    setTimeout(() => { if (el) el._holdFired = false; }, 800);
   }
 }
 
@@ -155,7 +189,7 @@ function onHoldPointerCancel(e) {
   if (holdArmed && Math.hypot((e.clientX ?? holdStartX) - holdStartX, (e.clientY ?? holdStartY) - holdStartY) <= holdSlop()) {
     return;
   }
-  onHoldPointerUp();
+  onHoldPointerUp(e);
 }
 
 function onNativeContextMenu(e) {
@@ -197,6 +231,8 @@ export function onContextMenu(el, handler) {
     clearHoldTimer();
     el._holdFired = true;
     swallowClicks(900);
+    blockNextClick(el);
+    try { navigator.vibrate?.(12); } catch { /* pas de vibreur */ }
     fn?.(e);
   });
   return el;
