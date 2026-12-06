@@ -671,7 +671,19 @@ function renderWeek(today, weekStartsOn, ag) {
     const iso = toISODate(d);
     const col = h("div", { class: "week-col" });
     for (const m of hours) col.append(h("div", { class: "hour-slot" }));
-    for (const ev of eventsOn(iso)) {
+    const dayEvents = eventsOn(iso);
+    if (!dayEvents.length) {
+      col.append(h("button", {
+        type: "button",
+        class: "day-add week-col-add",
+        tip: "Ajouter un événement ou un modèle sur ce jour.",
+        onClick: (e) => {
+          e.stopPropagation();
+          openDayMenu(iso, d, e);
+        },
+      }, "+"));
+    }
+    for (const ev of dayEvents) {
       const a = ev.allDay ? dayStart : minutesOf(ev.start || ag.dayStart);
       const b = ev.allDay
         ? dayStart + 60

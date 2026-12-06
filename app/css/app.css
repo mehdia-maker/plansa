@@ -579,6 +579,7 @@ input[type="checkbox"]:focus-visible { box-shadow: var(--focus); }
   display: flex;
   flex-direction: column;
   gap: 6px;
+  position: relative;
 }
 .day-cell.out { opacity: 0.42; }
 .day-cell.is-today {
@@ -599,7 +600,32 @@ input[type="checkbox"]:focus-visible { box-shadow: var(--focus); }
   width: 24px; height: 24px; border-radius: 6px; opacity: 0.22;
   transition: opacity 0.18s ease, color 0.18s ease;
 }
-.day-cell:hover .day-add, .week-head:hover .day-add, .day-add:hover { opacity: 1; color: var(--copper-2); }
+.day-cell:not(:has(.event-card)) .day-add {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  font-size: 42px;
+  font-weight: 300;
+  line-height: 1;
+  opacity: 0.34;
+  color: var(--paper);
+  pointer-events: auto;
+}
+.day-cell:not(:has(.event-card)) .day-top {
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+}
+.day-cell:not(:has(.event-card)) .day-num,
+.day-cell:not(:has(.event-card)) .day-count {
+  pointer-events: auto;
+}
+.day-cell:hover .day-add, .week-head:hover .day-add, .day-add:hover,
+.day-cell:not(:has(.event-card)):hover .day-add { opacity: 1; color: var(--copper-2); }
 .day-events {
   display: flex;
   flex-direction: column;
@@ -696,6 +722,22 @@ input[type="checkbox"]:focus-visible { box-shadow: var(--focus); }
   font-size: 11px;
 }
 .week-col { position: relative; border-left: 1px solid var(--line); }
+.week-col-add {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: auto;
+  height: auto;
+  display: grid;
+  place-items: center;
+  font-size: 48px;
+  font-weight: 300;
+  opacity: 0.3;
+  color: var(--paper);
+  background: none;
+  border: 0;
+}
+.week-col:hover .week-col-add { opacity: 1; color: var(--copper-2); }
 .week-event {
   position: absolute; left: 4px; right: 4px;
   background: #1a1a1a;
@@ -2308,6 +2350,13 @@ input.is-ghost:focus {
     width: 44px;
     height: 44px;
     font-size: 22px;
+  }
+  .day-cell:not(:has(.event-card)) .day-add,
+  .week-col-add {
+    width: auto;
+    height: auto;
+    font-size: 42px;
+    opacity: 0.4;
   }
   .day-num { min-height: 44px; padding: 8px 10px; font-size: 18px; }
   .modal-backdrop {
