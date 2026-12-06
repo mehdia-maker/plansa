@@ -6,7 +6,7 @@
 import { store } from "./core/store.js";
 import { cloud } from "./core/cloud.js";
 import { api } from "./core/api.js";
-import { h, toast, openContextMenu, closeContextMenu, onContextMenu, whenMoved, ensureHold } from "./core/dom.js";
+import { h, toast, openContextMenu, closeContextMenu, onContextMenu, whenMoved, ensureHold, flySelect } from "./core/dom.js";
 import { uid } from "./core/id.js";
 import { renderSlide, withVenue, EMOJIS, INFO_BINDS, FONTS, overlayText, autoTextsOn, manualTextsOn, tickClockOverlays } from "./core/slide.js";
 import { withEventAnim, stampsOf, bindStamp, imageStamp, BOUND_PLACE, themeOf } from "./core/style.js";
@@ -1130,13 +1130,7 @@ function duplicateItem(id) {
 }
 
 function fontBox(o, id) {
-  const sel = h("select", { onChange: (e) => patchItem(id, { font: e.target.value }) });
-  for (const f of FONTS) {
-    const opt = h("option", { value: f.id }, f.label);
-    opt.style.fontFamily = f.css;
-    if (f.id === (o.font || "display")) opt.selected = true;
-    sel.append(opt);
-  }
+  const sel = flySelect(FONTS, o.font || "display", (v) => patchItem(id, { font: v }));
   return h("label", { class: "ctx-field" }, h("span", {}, "Caractères"), sel);
 }
 

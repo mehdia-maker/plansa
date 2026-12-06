@@ -32,8 +32,9 @@ export function ico(name) {
   return h("span", { class: `ico ico-${name}`, "aria-hidden": "true" });
 }
 
-const HOLD_MS = 480;
+const HOLD_MS = 520;
 const HOLD_PX = 14;
+const HOLD_PX_COARSE = 22;
 const ctxHandlers = new WeakMap();
 let holdTimer = 0;
 let holdStartX = 0;
@@ -44,7 +45,10 @@ let holdEl = null;
 let swallowClickUntil = 0;
 
 function isTouchPtr(e) {
-  return e.pointerType === "touch" || e.pointerType === "pen";
+  const t = e?.pointerType;
+  if (t === "touch" || t === "pen") return true;
+  if (t === "mouse") return false;
+  return isCoarsePointer();
 }
 
 function isCoarsePointer() {
@@ -53,6 +57,10 @@ function isCoarsePointer() {
   } catch {
     return navigator.maxTouchPoints > 0;
   }
+}
+
+function holdSlop() {
+  return isCoarsePointer() ? HOLD_PX_COARSE : HOLD_PX;
 }
 
 function isTypingTarget(node) {
@@ -96,36 +104,39 @@ function holdFake(e, el) {
 
 function fireHold(e, el) {
   const handler = ctxHandlers.get(el);
-  if (!handler) return;
+  if (!handler || el._holdFired) return;
   holdTimer = 0;
   holdArmed = false;
   holdLocked = true;
   el._holdFired = true;
-  swallowClicks();
+  swallowClicks(900);
   try { navigator.vibrate?.(12); } catch { /* pas de vibreur */ }
   handler(holdFake(e, el));
 }
 
 function onHoldPointerDown(e) {
-  if (!isTouchPtr(e) && !(isCoarsePointer() && e.pointerType !== "mouse")) return;
+  if (!isTouchPtr(e)) return;
   if (e.button && e.button !== 0) return;
   if (isTypingTarget(e.target)) return;
-  if (e.target.closest?.(".ctx-menu")) return;
+  if (e.target.closest?.(".ctx-menu, .add-fold, .fly-select, .fold.is-flyout")) return;
   const el = nearestCtxTarget(e.target);
-  if (!el) return;
-  if (!ctxHandlers.get(el)) return;
+  if (!el || !ctxHandlers.get(el)) return;
   el._holdFired = false;
   holdEl = el;
   holdArmed = true;
   holdStartX = e.clientX;
   holdStartY = e.clientY;
   clearTimeout(holdTimer);
+  try { el.setPointerCapture?.(e.pointerId); } catch { /* capture optionnelle */ }
   holdTimer = setTimeout(() => fireHold(e, el), HOLD_MS);
 }
 
 function onHoldPointerMove(e) {
-  if (!holdTimer) return;
-  if (Math.hypot(e.clientX - holdStartX, e.clientY - holdStartY) > HOLD_PX) clearHoldTimer();
+  if (!holdArmed) return;
+  if (Math.hypot(e.clientX - holdStartX, e.clientY - holdStartY) > holdSlop()) {
+    clearHoldTimer();
+    holdEl = null;
+  }
 }
 
 function onHoldPointerUp() {
@@ -135,17 +146,22 @@ function onHoldPointerUp() {
   holdLocked = false;
   holdEl = null;
   if (fired) {
-    swallowClicks(500);
-    setTimeout(() => { el._holdFired = false; }, 500);
+    swallowClicks(700);
+    setTimeout(() => { el._holdFired = false; }, 700);
   }
+}
+
+function onHoldPointerCancel(e) {
+  if (holdArmed && Math.hypot((e.clientX ?? holdStartX) - holdStartX, (e.clientY ?? holdStartY) - holdStartY) <= holdSlop()) {
+    return;
+  }
+  onHoldPointerUp();
 }
 
 function onNativeContextMenu(e) {
   const el = nearestCtxTarget(e.target);
   if (!el) return;
-  if (holdArmed || el._holdFired || Date.now() < swallowClickUntil || isCoarsePointer()) {
-    e.preventDefault();
-  }
+  e.preventDefault();
 }
 
 let holdBound = false;
@@ -155,7 +171,7 @@ export function ensureHold() {
   document.addEventListener("pointerdown", onHoldPointerDown, true);
   document.addEventListener("pointermove", onHoldPointerMove, true);
   document.addEventListener("pointerup", onHoldPointerUp, true);
-  document.addEventListener("pointercancel", onHoldPointerUp, true);
+  document.addEventListener("pointercancel", onHoldPointerCancel, true);
   document.addEventListener("contextmenu", onNativeContextMenu, true);
   document.addEventListener("click", (e) => {
     if (Date.now() < swallowClickUntil) {
@@ -175,22 +191,19 @@ export function onContextMenu(el, handler) {
   if (already) return el;
   el.addEventListener("contextmenu", (e) => {
     e.preventDefault();
+    e.stopPropagation();
     const fn = ctxHandlers.get(el);
-    if (holdArmed || el._holdFired || Date.now() < swallowClickUntil) {
-      e.stopPropagation();
-      return;
-    }
-    if (isCoarsePointer() && e.button !== 2) {
-      e.stopPropagation();
-      return;
-    }
+    if (el._holdFired || Date.now() < swallowClickUntil) return;
+    clearHoldTimer();
+    el._holdFired = true;
+    swallowClicks(900);
     fn?.(e);
   });
   return el;
 }
 
 /** Sur tactile, n'appelle start qu'après un vrai glisser (l'appui prolongé garde le menu). */
-export function whenMoved(e, start, px = HOLD_PX) {
+export function whenMoved(e, start, px = holdSlop()) {
   if (!isTouchPtr(e) && e.pointerType === "mouse") {
     start(e);
     return;
@@ -327,12 +340,13 @@ export function closeContextMenu() {
  * Menu clic droit / dépliant.
  * items: { label, onClick, danger, sep, kind: "label"|"node", node, keepOpen, side?: { label, onClick } }
  */
-export function openContextMenu(e, items) {
+export function openContextMenu(e, items, opts = {}) {
   e?.preventDefault?.();
   e?.stopPropagation?.();
   closeContextMenu();
-  const fromHold = e?.pointerType === "touch" || e?.pointerType === "pen"
-    || e?.currentTarget?._holdFired || holdLocked || holdArmed;
+  const fromHold = isTouchPtr(e)
+    || e?.currentTarget?._holdFired || holdLocked || holdArmed
+    || (isCoarsePointer() && e?.button !== 2);
   const menu = h("div", { class: "ctx-menu", role: "menu" });
   for (const item of items || []) {
     if (!item || item.sep) {
@@ -385,7 +399,7 @@ export function openContextMenu(e, items) {
       menu.append(btn);
     }
   }
-  placeContextMenu(menu, e.clientX, e.clientY);
+  placeContextMenu(menu, e.clientX, e.clientY, opts);
   ctxMenu = menu;
   if (fromHold) {
     menu.dataset.hold = "1";
@@ -409,36 +423,104 @@ export function openContextMenu(e, items) {
   return menu;
 }
 
-function placeContextMenu(menu, clientX, clientY) {
+function placeContextMenu(menu, clientX, clientY, opts = {}) {
+  if (opts.anchor) placeFlyout(menu, { anchor: opts.anchor, prefer: "below", host: "ctx" });
+  else placeFlyout(menu, { x: clientX, y: clientY, prefer: "point", host: "ctx" });
+}
+
+/** Panneau flottant sur body : dépasse les fenêtres internes, jamais coupé par overflow. */
+export function placeFlyout(el, opts = {}) {
   const pad = 10;
-  menu.style.visibility = "hidden";
-  menu.style.left = "0px";
-  menu.style.top = "0px";
-  menu.style.maxHeight = "none";
-  document.body.append(menu);
+  const prefer = opts.prefer || "below";
+  el.classList.add("is-flyout");
+  if (opts.host) el.dataset.flyHost = opts.host;
+  el.style.position = "fixed";
+  el.style.zIndex = "400";
+  el.style.margin = "0";
+  el.style.inset = "auto";
+  el.style.visibility = "hidden";
+  el.style.left = "0px";
+  el.style.top = "0px";
+  el.style.maxHeight = "none";
+  document.body.append(el);
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const rect = menu.getBoundingClientRect();
-  const w = Math.min(rect.width, vw - pad * 2);
+  const fr = el.getBoundingClientRect();
+  const w = Math.min(fr.width || 240, vw - pad * 2);
+  let h = fr.height;
   const maxH = vh - pad * 2;
-  const naturalH = rect.height;
-  const h = Math.min(naturalH, maxH);
-  let x = clientX ?? pad;
-  let y = clientY ?? pad;
-  if (x + w + pad > vw) x = (clientX ?? 0) - w;
+  const needsScroll = h > maxH;
+  if (needsScroll) {
+    h = maxH;
+    el.classList.add("is-scroll");
+    el.style.maxHeight = `${Math.round(maxH)}px`;
+  } else {
+    el.classList.remove("is-scroll");
+    el.style.maxHeight = "none";
+  }
+  let x = pad;
+  let y = pad;
+  const ar = opts.anchor?.getBoundingClientRect?.();
+  if (ar) {
+    if (prefer === "over") {
+      x = ar.left + (ar.width - w) / 2;
+      y = ar.top + Math.max(8, ar.height * 0.42);
+    } else if (prefer === "above") {
+      x = ar.right - w;
+      y = ar.top - h - 8;
+      if (y < pad) y = ar.bottom + 8;
+    } else if (prefer === "right") {
+      x = ar.right + 8;
+      y = ar.top;
+    } else {
+      x = ar.left;
+      y = ar.bottom + 8;
+      if (y + h + pad > vh && ar.top - h - 8 >= pad) y = ar.top - h - 8;
+    }
+  } else {
+    x = opts.x ?? pad;
+    y = opts.y ?? pad;
+    if (x + w + pad > vw) x = (opts.x ?? 0) - w;
+    const below = vh - (opts.y ?? 0) - pad;
+    const above = (opts.y ?? 0) - pad;
+    if (h > below && h <= above) y = (opts.y ?? 0) - h;
+  }
   if (x < pad) x = pad;
   if (x + w + pad > vw) x = Math.max(pad, vw - w - pad);
-  const below = vh - (clientY ?? 0) - pad;
-  const above = (clientY ?? 0) - pad;
-  if (h <= below) y = clientY ?? pad;
-  else if (h <= above) y = (clientY ?? 0) - h;
-  else y = Math.max(pad, vh - h - pad);
-  const needsScroll = naturalH > maxH;
-  menu.classList.toggle("is-scroll", needsScroll);
-  menu.style.left = `${Math.round(x)}px`;
-  menu.style.top = `${Math.round(y)}px`;
-  menu.style.maxHeight = needsScroll ? `${Math.round(h)}px` : "none";
-  menu.style.visibility = "visible";
+  if (y < pad) y = pad;
+  if (y + h + pad > vh) y = Math.max(pad, vh - h - pad);
+  el.style.left = `${Math.round(x)}px`;
+  el.style.top = `${Math.round(y)}px`;
+  el.style.visibility = "visible";
+  return el;
+}
+
+export function clearFlyHost(host) {
+  if (!host) return;
+  document.querySelectorAll(`[data-fly-host="${host}"]`).forEach((n) => {
+    if (n.classList.contains("ctx-menu") && n === ctxMenu) closeContextMenu();
+    else n.remove();
+  });
+}
+
+/** Liste déroulante hors panneau (pas de <select> natif, coupé par overflow). */
+export function flySelect(list, value, onChange) {
+  const current = (list || []).find((t) => String(t.id) === String(value)) || list?.[0];
+  const btn = h("button", {
+    type: "button",
+    class: "fly-select",
+    "aria-haspopup": "listbox",
+  }, current?.label || "Choisir");
+  if (current?.css) btn.style.fontFamily = current.css;
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openContextMenu(e, (list || []).map((t) => ({
+      label: String(t.id) === String(value) ? `${t.label}  ✓` : t.label,
+      onClick: () => onChange?.(t.id),
+    })), { anchor: btn });
+  });
+  return btn;
 }
 
 let tipTimer = null;

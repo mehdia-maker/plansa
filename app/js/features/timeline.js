@@ -3,7 +3,7 @@
  * Durées, importance, événement en cours, effets, test de séquence.
  */
 import { store, TRANSITIONS } from "../core/store.js";
-import { h, toast, infoDot } from "../core/dom.js";
+import { h, toast, infoDot, flySelect, placeFlyout, clearFlyHost } from "../core/dom.js";
 import { compareEvents, eventIsLive, formatDayShort, parseISODate } from "../core/dates.js";
 import { durationMsOf, fxSpeedOf, IMPORTANCE, nowDurationMsOf, nowEveryOf, nowFollowFx, nowFollowTransition, nowMessageOf, OVERLAY_FX, repeatsOf, SLIDE_FX, transitionOf, usesAuto } from "../core/fx.js";
 import { overlayText, fillThumb } from "../core/slide.js";
@@ -82,6 +82,7 @@ export function testPlayback({ ids, fromId } = {}) {
 }
 
 function paint() {
+  clearFlyHost("timeline");
   const root = document.getElementById("timeline-root");
   if (!root) return;
   const anim = store.get().animation;
@@ -127,6 +128,11 @@ function paint() {
       ),
     )
     : null;
+  const nowFxBtn = h("button", {
+    type: "button",
+    class: `fold-toggle${nowFxOpen ? " is-open" : ""}`,
+    onClick: () => { nowFxOpen = !nowFxOpen; paint(); },
+  }, nowFxOpen ? "Moins d'animations" : "Animations");
   const nowPanel = h("section", { class: "panel is-tight" },
     h("h3", { class: "row" }, "Événement en cours", infoDot("Cochez Actuel sur une carte. Ici : fréquence, durée, animations.")),
     h("div", { class: "tl-card-grid" },
@@ -148,11 +154,7 @@ function paint() {
         },
       })),
     ),
-    h("button", {
-      type: "button",
-      class: `fold-toggle${nowFxOpen ? " is-open" : ""}`,
-      onClick: () => { nowFxOpen = !nowFxOpen; paint(); },
-    }, nowFxOpen ? "Moins d'animations" : "Animations"),
+    nowFxBtn,
     nowFxBody,
   );
 
@@ -194,6 +196,11 @@ function paint() {
     ),
   );
 
+  const stdFoldBtn = h("button", {
+    type: "button",
+    class: `fold-toggle is-inline${stdFoldOpen ? " is-open" : ""}`,
+    onClick: () => { stdFoldOpen = !stdFoldOpen; paint(); },
+  }, stdFoldOpen ? "Masquer" : "Réglages standard");
   const global = h("section", { class: "panel is-tight timeline-global" },
     h("div", { class: "row wrap" },
       h("h3", { class: "row" }, "Réglages", infoDot(`Boucle ${(total / 1000).toFixed(1)} s · ${playable.length} événement(s).`)),
@@ -217,11 +224,7 @@ function paint() {
           ? "Tous les événements suivent ces réglages. « Régler » pour un seul."
           : "Chaque événement a ses propres réglages."),
       ),
-      h("button", {
-        type: "button",
-        class: `fold-toggle is-inline${stdFoldOpen ? " is-open" : ""}`,
-        onClick: () => { stdFoldOpen = !stdFoldOpen; paint(); },
-      }, stdFoldOpen ? "Masquer" : "Réglages standard"),
+      stdFoldBtn,
     ),
     stdFold,
   );
@@ -264,6 +267,13 @@ function paint() {
     ruler,
     list,
   );
+  if (nowFxOpen && nowFxBody) {
+    requestAnimationFrame(() => placeFlyout(nowFxBody, { anchor: nowFxBtn, prefer: "below", host: "timeline" }));
+  }
+  if (stdFoldOpen) {
+    stdFold.hidden = false;
+    requestAnimationFrame(() => placeFlyout(stdFold, { anchor: stdFoldBtn, prefer: "below", host: "timeline" }));
+  }
 }
 
 function eventCard(e, anim) {
@@ -409,13 +419,7 @@ function field(label, input) {
 }
 
 function selectOpts(list, value, onChange) {
-  const sel = h("select", { onChange: (e) => onChange(e.target.value) });
-  for (const t of list) {
-    const opt = h("option", { value: t.id }, t.label);
-    if (String(t.id) === String(value)) opt.selected = true;
-    sel.append(opt);
-  }
-  return sel;
+  return flySelect(list, value, onChange);
 }
 
 export const feature = {
@@ -431,11 +435,13 @@ export const feature = {
     unsub = store.subscribe(() => {
       if (!document.getElementById("timeline-root")) return;
       if (document.activeElement?.type === "range") return;
+      if (document.querySelector(".ctx-menu")) return;
       paint();
     });
   },
   unmount() {
     unsub?.();
     unsub = null;
+    clearFlyHost("timeline");
   },
 };

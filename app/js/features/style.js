@@ -5,7 +5,7 @@
 import { store } from "../core/store.js";
 import { uid } from "../core/id.js";
 import { uploadFile } from "../core/api.js";
-import { h, toast, infoDot, whenMoved } from "../core/dom.js";
+import { h, toast, infoDot, whenMoved, flySelect } from "../core/dom.js";
 import { renderSlide, withVenue, isVideoMime, VIDEO_CLIP_MAX, FONTS } from "../core/slide.js";
 import {
   BOUND_PLACE, PLACE_PRESETS, blankStamp, themeOf, stampsOf, withEventAnim,
@@ -623,25 +623,11 @@ function field(label, inputEl) {
 }
 
 function fontSelect(value, onChange) {
-  const sel = h("select", { onChange: (e) => onChange(e.target.value) });
-  for (const f of FONTS) {
-    const opt = h("option", { value: f.id }, f.label);
-    opt.style.fontFamily = f.css;
-    if (f.id === value) opt.selected = true;
-    sel.append(opt);
-  }
-  sel.style.fontFamily = FONTS.find((f) => f.id === value)?.css || FONTS[0].css;
-  return sel;
+  return flySelect(FONTS, value, onChange);
 }
 
 function selectOpts(list, value, onChange) {
-  const sel = h("select", { onChange: (e) => onChange(e.target.value) });
-  for (const t of list) {
-    const opt = h("option", { value: t.id }, t.label);
-    if (String(t.id) === String(value)) opt.selected = true;
-    sel.append(opt);
-  }
-  return sel;
+  return flySelect(list, value, onChange);
 }
 
 function toHex(c) {

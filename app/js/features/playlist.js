@@ -3,7 +3,7 @@
  * Ce qui passe à l'écran : jours et médias, à cocher ou décocher.
  */
 import { store, TRANSITIONS } from "../core/store.js";
-import { h, toast, infoDot, ico } from "../core/dom.js";
+import { h, toast, infoDot, ico, flySelect } from "../core/dom.js";
 import { compareEvents, eventIsLive, formatDayShort, parseISODate } from "../core/dates.js";
 import { durationMsOf, nowMessageOf, OVERLAY_FX, repeatsOf, SLIDE_FX } from "../core/fx.js";
 import { fillThumb } from "../core/slide.js";
@@ -228,13 +228,7 @@ function section(title, empty, children) {
 }
 
 function selectOpts(list, value, onChange) {
-  const sel = h("select", { onChange: (e) => onChange(e.target.value) });
-  for (const t of list) {
-    const opt = h("option", { value: t.id }, t.label);
-    if (String(t.id) === String(value)) opt.selected = true;
-    sel.append(opt);
-  }
-  return sel;
+  return flySelect(list, value, onChange);
 }
 
 function lectureBar() {

@@ -3,7 +3,7 @@
  * Effets généraux (avec « Aucune ») et un effet par événement.
  */
 import { store } from "../core/store.js";
-import { h, infoDot } from "../core/dom.js";
+import { h, infoDot, flySelect } from "../core/dom.js";
 import { compareEvents, formatDayShort, parseISODate } from "../core/dates.js";
 import { OVERLAY_FX, SLIDE_FX, usesAuto } from "../core/fx.js";
 import { overlayText, fillThumb } from "../core/slide.js";
@@ -118,13 +118,7 @@ function patchOverlayFx(e, id, fx) {
 }
 
 function selectOpts(list, value, onChange) {
-  const sel = h("select", { onChange: (e) => onChange(e.target.value) });
-  for (const t of list) {
-    const opt = h("option", { value: t.id }, t.label);
-    if (String(t.id) === String(value)) opt.selected = true;
-    sel.append(opt);
-  }
-  return sel;
+  return flySelect(list, value, onChange);
 }
 
 export const feature = {
@@ -140,6 +134,7 @@ export const feature = {
     unsub = store.subscribe(() => {
       if (!document.getElementById("animation-root")) return;
       if (document.activeElement?.tagName === "SELECT") return;
+      if (document.querySelector(".ctx-menu")) return;
       paint();
     });
   },

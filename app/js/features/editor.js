@@ -6,7 +6,7 @@
 import { store, blankEvent, cloneVisual, eventToLayoutItem, eventToLibraryItem } from "../core/store.js";
 import { api, uploadFile } from "../core/api.js";
 import { uid } from "../core/id.js";
-import { h, toast, clear, openContextMenu, closeContextMenu, infoDot, onContextMenu, whenMoved } from "../core/dom.js";
+import { h, toast, clear, openContextMenu, closeContextMenu, infoDot, onContextMenu, whenMoved, placeFlyout, flySelect, clearFlyHost } from "../core/dom.js";
 import { navigate } from "../core/nav.js";
 import { renderSlide, EMOJIS, FONTS, overlayText, withVenue, isVideoMime, isGifMime, VIDEO_CLIP_MAX, resolveBg, hasBg, autoTextsOn, manualTextsOn, tickClockOverlays } from "../core/slide.js";
 import { compareEvents, dateFormatValue, formatDayLong, parseISODate, toISODate } from "../core/dates.js";
@@ -856,35 +856,30 @@ function removeAddFold() {
 }
 
 function placeAddFold(btn, fold) {
-  fold.classList.add("is-portal");
-  document.body.append(fold);
-  const pad = 10;
-  const r = btn.getBoundingClientRect();
-  const fw = fold.offsetWidth;
-  const fh = fold.offsetHeight;
   const center = btn.classList.contains("is-center");
-  let left;
-  let top;
-  if (center) {
-    left = Math.round(r.left + (r.width - fw) / 2);
-    top = Math.round(r.top + r.height * 0.52);
-  } else {
-    left = Math.round(r.right - fw);
-    top = Math.round(r.top - fh - 8);
-    if (top < pad) top = Math.round(r.bottom + 8);
-  }
-  if (left < pad) left = pad;
-  if (left + fw > window.innerWidth - pad) left = Math.max(pad, window.innerWidth - fw - pad);
-  if (top + fh > window.innerHeight - pad) top = Math.max(pad, window.innerHeight - fh - pad);
-  fold.style.left = `${left}px`;
-  fold.style.top = `${top}px`;
+  placeFlyout(fold, {
+    anchor: btn,
+    prefer: center ? "over" : "above",
+    host: "editor",
+  });
 }
 
 function onDocFoldDown(e) {
-  if (!addFoldOpen) return;
-  if (e.target.closest(".add-fold, .slide-plus")) return;
-  addFoldOpen = false;
-  removeAddFold();
+  if (e.target.closest(".add-fold, .slide-plus, .ctx-menu, .fly-select, .fold-toggle, .fold.is-flyout, .ov-list.is-flyout, .emoji-pop")) return;
+  if (addFoldOpen) {
+    addFoldOpen = false;
+    removeAddFold();
+  }
+  if (document.querySelector(".fold.is-flyout, .ov-list.is-flyout, .emoji-pop.is-portal")) {
+    imgFxOpen = false;
+    dayExtraOpen = false;
+    layersOpen = false;
+    els.emojiPop?.remove();
+    els.emojiPop = null;
+    clearFlyHost("editor");
+    clearFlyHost("inspect");
+    document.querySelectorAll(".fold-toggle.is-open").forEach((b) => b.classList.remove("is-open"));
+  }
 }
 
 function mountPlus() {
@@ -957,14 +952,7 @@ function openEmojiOnSlide() {
       onClick: () => { addOverlay("emoji", { text: e }); box.remove(); },
     }, e));
   }
-  document.body.append(box);
-  const r = slide?.getBoundingClientRect();
-  if (r) {
-    const fw = box.offsetWidth;
-    const fh = box.offsetHeight;
-    box.style.left = `${Math.round(r.left + (r.width - fw) / 2)}px`;
-    box.style.top = `${Math.round(r.top + (r.height - fh) / 2)}px`;
-  }
+  placeFlyout(box, { anchor: slide, prefer: "over", host: "editor" });
 }
 
 function bindSlideOnce() {
@@ -1348,6 +1336,7 @@ function duplicateOverlay(id) {
 }
 
 function paintInspect() {
+  clearFlyHost("inspect");
   const box = els.inspect;
   if (!box) return;
   const event = withVenue(previewEvent(), store.get().agenda);
@@ -1361,7 +1350,6 @@ function paintInspect() {
   if (previewPlay) {
     box.append(h("p", { class: "label row" }, "Aperçu", infoDot("Seulement ce qui passe à l'écran.")));
   }
-  if (els.emojiPop) box.append(els.emojiPop);
   if (selected?.type === "bg") {
     const bg = resolveBg(event);
     box.append(
@@ -1535,6 +1523,7 @@ function paintInspect() {
     );
   });
   box.append(list);
+  requestAnimationFrame(() => placeFlyout(list, { anchor: btn, prefer: "below", host: "inspect" }));
 }
 
 function bindLabel(bind) {
@@ -1542,32 +1531,24 @@ function bindLabel(bind) {
 }
 
 function fontSelect(value, onChange) {
-  const sel = h("select", { onChange: (e) => onChange(e.target.value) });
-  for (const f of FONTS) {
-    const opt = h("option", { value: f.id }, f.label);
-    opt.style.fontFamily = f.css;
-    if (f.id === value) opt.selected = true;
-    sel.append(opt);
-  }
-  sel.style.fontFamily = FONTS.find((f) => f.id === value)?.css || FONTS[0].css;
-  sel.addEventListener("change", () => {
-    sel.style.fontFamily = FONTS.find((f) => f.id === sel.value)?.css || FONTS[0].css;
-  });
-  return sel;
+  return flySelect(FONTS, value, onChange);
 }
 
-function toggleEmoji() {
+function toggleEmoji(anchor) {
   if (els.emojiPop?.isConnected) {
     els.emojiPop.remove();
     els.emojiPop = null;
     return;
   }
-  const box = h("div", { class: "emoji-pop" });
+  const box = h("div", {
+    class: "emoji-pop is-portal",
+    onPointerdown: (e) => e.stopPropagation(),
+  });
   for (const e of EMOJIS) {
     box.append(h("button", { type: "button", onClick: () => { addOverlay("emoji", { text: e }); box.remove(); els.emojiPop = null; } }, e));
   }
   els.emojiPop = box;
-  paintInspect();
+  placeFlyout(box, { anchor: anchor || els.addRow, prefer: "below", host: "editor" });
 }
 
 function slider(label, value, min, max, onChange, unit = "", step = 1) {
@@ -1630,13 +1611,7 @@ function field(label, input, extraClass = "") {
 }
 
 function selectFx(list, value, onChange) {
-  const sel = h("select", { onChange: (e) => onChange(e.target.value) });
-  for (const t of list) {
-    const opt = h("option", { value: t.id }, t.label);
-    if (t.id === value) opt.selected = true;
-    sel.append(opt);
-  }
-  return sel;
+  return flySelect(list, value, onChange);
 }
 
 function toHex(c) {
@@ -1743,16 +1718,16 @@ function applyLayout(layout) {
 function layoutPicker() {
   const layouts = (store.get().library || []).filter((x) => x.kind === "layout");
   if (!layouts.length) return null;
-  const sel = h("select", {
-    class: "layout-pick",
-    onChange: (e) => {
-      const item = layouts.find((x) => x.id === e.target.value);
+  const btn = flySelect(
+    [{ id: "", label: "Appliquer une mise en page…" }, ...layouts.map((l) => ({ id: l.id, label: l.name }))],
+    "",
+    (id) => {
+      const item = layouts.find((x) => x.id === id);
       if (item) applyLayout(item);
     },
-  });
-  sel.append(h("option", { value: "" }, "Appliquer une mise en page…"));
-  for (const l of layouts) sel.append(h("option", { value: l.id }, l.name));
-  return sel;
+  );
+  btn.classList.add("layout-pick");
+  return btn;
 }
 
 function removeEvent() {
@@ -1808,15 +1783,11 @@ function createDay() {
 function eventPicker() {
   if (currentLibraryId) return null;
   const events = store.events().slice().sort(compareEvents);
-  const sel = h("select", {
-    onChange: (e) => selectEvent(e.target.value || null),
-  });
-  sel.append(h("option", { value: "" }, "Modèle commun (toutes les images)"));
-  for (const e of events) {
-    const opt = h("option", { value: e.id }, `${e.date} · ${e.title || "Sans titre"}`);
-    if (e.id === currentId) opt.selected = true;
-    sel.append(opt);
-  }
+  const sel = flySelect(
+    [{ id: "", label: "Modèle commun (toutes les images)" }, ...events.map((e) => ({ id: e.id, label: `${e.date} · ${e.title || "Sans titre"}` }))],
+    currentId || "",
+    (id) => selectEvent(id || null),
+  );
   return h("section", { class: "panel is-tight" },
     h("h3", { class: "row" }, "Agenda", infoDot("Choisissez un jour pour régler titre, image, textes. Le modèle commun change toutes les images.")),
     sel,
@@ -1959,8 +1930,15 @@ function build(stage) {
     tip: "Effet visuel de l'image (clignote, zoom…). Le détail se règle aussi dans la Timeline.",
     onClick: () => {
       imgFxOpen = !imgFxOpen;
-      imgFxBody.hidden = !imgFxOpen;
       imgFxBtn.classList.toggle("is-open", imgFxOpen);
+      if (imgFxOpen) {
+        imgFxBody.hidden = false;
+        placeFlyout(imgFxBody, { anchor: imgFxBtn, prefer: "below", host: "editor" });
+      } else {
+        imgFxBody.hidden = true;
+        imgFxBody.classList.remove("is-flyout");
+        imgFxBtn.after(imgFxBody);
+      }
     },
   }, "Animation de l'image");
   els.imgTools = h("section", { id: "perso-image", class: "panel img-tools is-tight" },
@@ -2064,8 +2042,15 @@ function build(stage) {
     class: `fold-toggle${dayExtraOpen ? " is-open" : ""}`,
     onClick: () => {
       dayExtraOpen = !dayExtraOpen;
-      dayExtra.hidden = !dayExtraOpen;
       dayExtraBtn.classList.toggle("is-open", dayExtraOpen);
+      if (dayExtraOpen) {
+        dayExtra.hidden = false;
+        placeFlyout(dayExtra, { anchor: dayExtraBtn, prefer: "below", host: "editor" });
+      } else {
+        dayExtra.hidden = true;
+        dayExtra.classList.remove("is-flyout");
+        dayExtraBtn.after(dayExtra);
+      }
     },
   }, dayExtraOpen ? "Moins" : "Plus");
   els.styleCol = h("div", { id: "style-col", class: "style-col" });
@@ -2095,7 +2080,7 @@ function build(stage) {
   els.addRow = h("div", { class: "row wrap mix-add" },
     h("button", { type: "button", class: "btn ghost", tip: "Écrire sur l'image.", onClick: () => addOverlay("text") }, "+ Texte"),
     h("button", { type: "button", class: "btn ghost", tip: "Petite image, GIF ou vidéo.", onClick: () => els.ovFile?.click() }, "+ Image"),
-    h("button", { type: "button", class: "btn ghost", tip: "Ajouter un emoji.", onClick: toggleEmoji }, "+ Emoji"),
+    h("button", { type: "button", class: "btn ghost", tip: "Ajouter un emoji.", onClick: (e) => toggleEmoji(e.currentTarget) }, "+ Emoji"),
   );
   const dayPanel = event || currentLibraryId
     ? h("section", { id: "perso-jour", class: "panel is-tight" },
@@ -2194,6 +2179,14 @@ function build(stage) {
   paintInspect();
   refreshStyleCol();
   if (event) adoptLoneOverlayAsBg(event);
+  if (imgFxOpen) {
+    imgFxBody.hidden = false;
+    requestAnimationFrame(() => placeFlyout(imgFxBody, { anchor: imgFxBtn, prefer: "below", host: "editor" }));
+  }
+  if (dayExtraOpen) {
+    dayExtra.hidden = false;
+    requestAnimationFrame(() => placeFlyout(dayExtra, { anchor: dayExtraBtn, prefer: "below", host: "editor" }));
+  }
 }
 
 export function openEventEditor(event) {
@@ -2234,6 +2227,7 @@ export function mountStudio(stage, ctx) {
     const t = document.activeElement?.type;
     const tag = document.activeElement?.tagName;
     if (t === "range" || t === "color" || t === "text" || t === "date" || t === "time" || tag === "SELECT" || tag === "TEXTAREA") return;
+    if (document.querySelector(".ctx-menu, .add-fold")) return;
     refreshStyleCol();
     if (ev() || currentLibraryId) paintInspect();
     paintFit();
@@ -2277,7 +2271,9 @@ export function unmountStudio() {
   unsub = null;
   addFoldOpen = false;
   removeAddFold();
-  document.querySelectorAll(".emoji-pop.on-slide").forEach((n) => n.remove());
+  clearFlyHost("editor");
+  clearFlyHost("inspect");
+  document.querySelectorAll(".emoji-pop.on-slide, .emoji-pop.is-portal").forEach((n) => n.remove());
   closeContextMenu();
   if (feature._onKey) window.removeEventListener("keydown", feature._onKey);
   feature._onKey = null;

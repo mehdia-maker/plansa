@@ -14,6 +14,7 @@ html, body { margin: 0; height: 100%; background: var(--ink); color: var(--paper
     user-select: none;
   }
   img, video { -webkit-user-drag: none; }
+  .has-ctx, .frame, .ov { touch-action: none; }
 }
 #screen {
   position: absolute; inset: 0;
@@ -30,6 +31,12 @@ html, body { margin: 0; height: 100%; background: var(--ink); color: var(--paper
   container-type: size;
   background: #000;
   isolation: isolate;
+}
+.frame.is-editing {
+  overflow: visible;
+}
+.frame.is-editing .slide-media {
+  overflow: hidden;
 }
 .frame.is-leaving {
   z-index: 1 !important;
@@ -368,9 +375,12 @@ body.is-editing .kenburns { animation: none !important; }
 }
 .ctx-menu {
   position: fixed;
-  z-index: 200;
+  z-index: 400;
   min-width: 240px;
   max-width: min(360px, calc(100vw - 20px));
+  overflow: visible;
+  margin: 0;
+  inset: auto;
   background: #161310;
   border: 1px solid rgba(239,230,214,.22);
   border-radius: 12px;

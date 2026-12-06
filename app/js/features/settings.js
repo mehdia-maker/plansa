@@ -3,7 +3,7 @@
  * Onglets : Cloud · Agenda · Animation · Fonctions.
  */
 import { store, TRANSITIONS } from "../core/store.js";
-import { h, toast, infoDot, ico } from "../core/dom.js";
+import { h, toast, infoDot, ico, flySelect } from "../core/dom.js";
 import { list as listFeatures } from "../core/registry.js";
 import { navigate } from "../core/nav.js";
 import { cloud, setClientId } from "../core/cloud.js";
@@ -327,13 +327,7 @@ function input(value, onChange) {
 }
 
 function select(pairs, value, onChange) {
-  const sel = h("select", { onChange: (e) => onChange(e.target.value) });
-  for (const [id, label] of pairs) {
-    const opt = h("option", { value: id }, label);
-    if (String(id) === String(value)) opt.selected = true;
-    sel.append(opt);
-  }
-  return sel;
+  return flySelect(pairs.map(([id, label]) => ({ id, label })), value, onChange);
 }
 
 function check(label, on, onChange, info) {
