@@ -10,6 +10,7 @@ import { h, initTips } from "./core/dom.js";
 import { cloud } from "./core/cloud.js";
 import { api } from "./core/api.js";
 import { pairIdFromUrl, runReceive } from "./core/pair.js";
+import * as pack from "./core/pack.js";
 import { feature as agenda } from "./features/agenda.js";
 import { feature as editor } from "./features/editor.js";
 import { feature as library } from "./features/library.js";
@@ -137,6 +138,7 @@ async function boot() {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
   applyAccent();
+  pack.startKeepAlive(() => store.get());
   const bootView = new URLSearchParams(location.search).get("view");
   const bootId = new URLSearchParams(location.search).get("id");
   if (bootView && get(bootView)) current = { id: bootView, payload: bootId ? { id: bootId } : null };
@@ -184,7 +186,7 @@ function showHelp() {
     h("div", { class: "view help-view" },
       h("header", { class: "view-head" }, h("h1", {}, "Comment ça marche")),
       h("div", { class: "help-grid" },
-        helpCard("1. Agenda", "Planning, programme, activités. + sur un jour : image, tous les jeudis, modèle. Clic sur une carte : Style.", "agenda"),
+        helpCard("1. Agenda", "Planning, programme, activités. + sur un jour : image, tous les jeudis, modèle. Clic droit ou appui prolongé sur une carte : menu.", "agenda"),
         helpCard("2. Médias", "Pubs, menus snack, photos, vidéos — sans date. Importez, posez du texte, cochez dans Diaporama.", "media"),
         helpCard("3. Style", "Textes, grilles, logo, lieu. Un clic agenda ouvre cet écran. Modèles : bouton dans l'agenda.", "style"),
         helpCard("4. Diaporama", "Cochez ce qui passe à l'écran. Durée et effets en haut. Tester, puis Lancer l'écran.", "playlist"),

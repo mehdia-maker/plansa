@@ -7,6 +7,14 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--ink); color: var(--paper); overflow: hidden; font-family: var(--font-ui); color-scheme: dark; }
+@media (pointer: coarse) {
+  img, video, .frame, .ov, .chrome-hit, .has-ctx {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  img, video { -webkit-user-drag: none; }
+}
 #screen {
   position: absolute; inset: 0;
   background: #000;

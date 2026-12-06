@@ -29,7 +29,7 @@ function paint() {
     grid.append(
       h("div", { class: "empty-card" },
         h("h3", {}, all.length ? "Aucun dans ce filtre" : "Aucun modèle"),
-        h("p", {}, "Dans un événement : Actions → Sauvegarder, ou clic droit. Cliquez un modèle pour le modifier."),
+        h("p", {}, "Dans un événement : Actions → Sauvegarder, ou clic droit / appui prolongé. Cliquez un modèle pour le modifier."),
       ),
     );
   }

@@ -6,7 +6,7 @@
 import { store, blankEvent, cloneVisual, eventToLayoutItem, eventToLibraryItem } from "../core/store.js";
 import { api, uploadFile } from "../core/api.js";
 import { uid } from "../core/id.js";
-import { h, toast, clear, openContextMenu, closeContextMenu, infoDot } from "../core/dom.js";
+import { h, toast, clear, openContextMenu, closeContextMenu, infoDot, onContextMenu, whenMoved } from "../core/dom.js";
 import { navigate } from "../core/nav.js";
 import { renderSlide, EMOJIS, FONTS, overlayText, withVenue, isVideoMime, isGifMime, VIDEO_CLIP_MAX, resolveBg, hasBg, autoTextsOn, manualTextsOn, tickClockOverlays } from "../core/slide.js";
 import { compareEvents, dateFormatValue, formatDayLong, parseISODate, toISODate } from "../core/dates.js";
@@ -27,29 +27,8 @@ let dayExtraOpen = false;
 let imgFxOpen = false;
 let layersOpen = false;
 let clockTimer = null;
+let persoFocus = null;
 let els = {};
-let holdTimer = 0;
-let holdX = 0;
-let holdY = 0;
-
-function clearHold() {
-  if (holdTimer) {
-    clearTimeout(holdTimer);
-    holdTimer = 0;
-  }
-}
-
-function armHoldMenu(e) {
-  if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
-  holdX = e.clientX;
-  holdY = e.clientY;
-  clearHold();
-  holdTimer = setTimeout(() => {
-    holdTimer = 0;
-    addFoldOpen = true;
-    paintSlide();
-  }, 520);
-}
 
 function itemToEvent(item) {
   if (!item) return null;
@@ -716,6 +695,8 @@ function paintSlide() {
     mountOvBar();
   }
   placeImageTools();
+  if (els.persoNav) els.persoNav.hidden = !!previewPlay;
+  paintPersoNav();
   tickClockOverlays(slide);
 }
 
@@ -752,10 +733,165 @@ function placeImageTools() {
   }
 }
 
+const PERSO_POINTS = [
+  { id: "image", label: "Image" },
+  { id: "video", label: "Vidéo" },
+  { id: "text", label: "Texte" },
+  { id: "emoji", label: "Emoji" },
+  { id: "title", label: "Titre" },
+  { id: "date", label: "Date" },
+  { id: "time", label: "Heure" },
+  { id: "venue", label: "Lieu" },
+  { id: "logo", label: "Logo" },
+];
+
+function findPersoId(event, kind) {
+  if (kind === "logo") return imageStamp(stamps())?.id || null;
+  if (kind === "text") {
+    const ov = (event?.overlays || []).find((o) => o.type === "text" && !o.bind);
+    if (ov) return ov.id;
+    return stamps().find((s) => s.type === "text" && !s.bind)?.id || null;
+  }
+  if (kind === "emoji") {
+    return (event?.overlays || []).find((o) => o.type === "emoji")?.id
+      || stamps().find((s) => s.type === "emoji")?.id
+      || null;
+  }
+  const ov = (event?.overlays || []).find((o) => o.bind === kind);
+  if (ov) return ov.id;
+  return bindStamp(stamps(), kind)?.id || null;
+}
+
+function activePersoKind() {
+  const event = ev() || previewEvent();
+  const sel = selectedItem(event);
+  if (!sel) return null;
+  if (sel.type === "bg") {
+    const bg = resolveBg(event);
+    return isVideoMime(bg?.mime) ? "video" : "image";
+  }
+  if (sel.type === "image") return sel.stamp ? "logo" : "image";
+  if (sel.type === "emoji") return "emoji";
+  if (sel.bind) return sel.bind;
+  if (sel.type === "text") return "text";
+  return null;
+}
+
+function scrollPerso(el) {
+  if (!el) return;
+  requestAnimationFrame(() => {
+    const side = el.closest(".editor-side");
+    const sideScrolls = side
+      && side.scrollHeight > side.clientHeight + 8
+      && getComputedStyle(side).overflowY !== "visible";
+    if (sideScrolls && side.contains(el)) {
+      const top = el.getBoundingClientRect().top - side.getBoundingClientRect().top + side.scrollTop - 12;
+      side.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+      return;
+    }
+    const stage = document.getElementById("stage");
+    if (stage && stage.contains(el)) {
+      const top = el.getBoundingClientRect().top - stage.getBoundingClientRect().top + stage.scrollTop - 16;
+      stage.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+      return;
+    }
+    el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+}
+
+function jumpPerso(kind) {
+  persoFocus = kind;
+  const event = ev() || previewEvent();
+  let target = null;
+  if (kind === "image" || kind === "video") {
+    const cur = ev();
+    if (hasBg(cur)) selectedOverlayId = "__bg__";
+    else if (kind === "image") selectedOverlayId = imageStamp(stamps())?.id || null;
+    else selectedOverlayId = null;
+    paintSlide();
+    if (cur || currentLibraryId) paintInspect();
+    paintPersoNav();
+    target = (cur && els.imgTools?.isConnected)
+      ? els.imgTools
+      : (document.getElementById("perso-sur-image") || els.styleCol);
+  } else {
+    const id = findPersoId(event, kind);
+    selectedOverlayId = id;
+    paintSlide();
+    if (ev() || currentLibraryId) paintInspect();
+    paintPersoNav();
+    target = (id && els.inspect)
+      ? els.inspect
+      : (document.getElementById("perso-sur-image") || els.styleCol);
+  }
+  scrollPerso(target);
+}
+
+function paintPersoNav() {
+  const nav = els.persoNav;
+  if (!nav) return;
+  const on = activePersoKind() || persoFocus;
+  nav.querySelectorAll(".perso-point").forEach((btn) => {
+    btn.classList.toggle("is-on", btn.dataset.kind === on);
+  });
+}
+
+function buildPersoNav() {
+  return h("nav", { class: "perso-points", "aria-label": "Points de personnalisation" },
+    h("p", { class: "label perso-points-label" }, "Points de personnalisation"),
+    h("div", { class: "perso-points-row" },
+      ...PERSO_POINTS.map((p) => h("button", {
+        type: "button",
+        class: "perso-point",
+        dataset: { kind: p.id },
+        tip: `Aller à ${p.label.toLowerCase()}.`,
+        onClick: () => jumpPerso(p.id),
+      }, p.label)),
+    ),
+  );
+}
+
+function removeAddFold() {
+  document.querySelectorAll(".add-fold").forEach((n) => n.remove());
+}
+
+function placeAddFold(btn, fold) {
+  fold.classList.add("is-portal");
+  document.body.append(fold);
+  const pad = 10;
+  const r = btn.getBoundingClientRect();
+  const fw = fold.offsetWidth;
+  const fh = fold.offsetHeight;
+  const center = btn.classList.contains("is-center");
+  let left;
+  let top;
+  if (center) {
+    left = Math.round(r.left + (r.width - fw) / 2);
+    top = Math.round(r.top + r.height * 0.52);
+  } else {
+    left = Math.round(r.right - fw);
+    top = Math.round(r.top - fh - 8);
+    if (top < pad) top = Math.round(r.bottom + 8);
+  }
+  if (left < pad) left = pad;
+  if (left + fw > window.innerWidth - pad) left = Math.max(pad, window.innerWidth - fw - pad);
+  if (top + fh > window.innerHeight - pad) top = Math.max(pad, window.innerHeight - fh - pad);
+  fold.style.left = `${left}px`;
+  fold.style.top = `${top}px`;
+}
+
+function onDocFoldDown(e) {
+  if (!addFoldOpen) return;
+  if (e.target.closest(".add-fold, .slide-plus")) return;
+  addFoldOpen = false;
+  removeAddFold();
+}
+
 function mountPlus() {
   const slide = els.slide;
   const event = ev();
   if (!slide || !event) return;
+  removeAddFold();
   const empty = !hasBg(event) && !(event.overlays || []).length;
   const btn = h("button", {
     type: "button",
@@ -768,7 +904,7 @@ function mountPlus() {
     },
   }, "+");
   slide.append(btn);
-  if (addFoldOpen) slide.append(buildAddFold());
+  if (addFoldOpen) placeAddFold(btn, buildAddFold());
 }
 
 function mountSlideDel() {
@@ -809,9 +945,10 @@ function buildAddFold() {
 }
 
 function openEmojiOnSlide() {
-  els.slide?.querySelector(".emoji-pop")?.remove();
+  document.querySelectorAll(".emoji-pop.on-slide").forEach((n) => n.remove());
+  const slide = els.slide;
   const box = h("div", {
-    class: "emoji-pop on-slide",
+    class: "emoji-pop on-slide is-portal",
     onPointerdown: (e) => e.stopPropagation(),
   });
   for (const e of EMOJIS) {
@@ -820,18 +957,29 @@ function openEmojiOnSlide() {
       onClick: () => { addOverlay("emoji", { text: e }); box.remove(); },
     }, e));
   }
-  els.slide.append(box);
+  document.body.append(box);
+  const r = slide?.getBoundingClientRect();
+  if (r) {
+    const fw = box.offsetWidth;
+    const fh = box.offsetHeight;
+    box.style.left = `${Math.round(r.left + (r.width - fw) / 2)}px`;
+    box.style.top = `${Math.round(r.top + (r.height - fh) / 2)}px`;
+  }
 }
 
 function bindSlideOnce() {
   const slide = els.slide;
+  if (!feature._onFoldDown) {
+    feature._onFoldDown = onDocFoldDown;
+    document.addEventListener("pointerdown", onDocFoldDown, true);
+  }
   slide.addEventListener("pointerdown", (e) => {
     if (e.button === 2) return;
     if (previewPlay) return;
     if (e.target.closest(".ov-edit, .slide-plus, .slide-del, .add-fold, .emoji-pop, .ov-bar")) return;
     if (addFoldOpen) {
       addFoldOpen = false;
-      slide.querySelector(".add-fold")?.remove();
+      removeAddFold();
     }
     const ovHandle = e.target.closest(".ov-handle");
     if (ovHandle) {
@@ -845,25 +993,23 @@ function bindSlideOnce() {
     }
     const node = e.target.closest(".ov");
     if (node) {
-      startOvDrag(e, node);
+      selectedOverlayId = node.dataset.id;
+      paintSlide();
+      paintInspect();
+      whenMoved(e, (ev) => startOvDrag(ev, node));
       return;
     }
     const event = ev();
     selectedOverlayId = hasBg(event) ? "__bg__" : null;
     if (event?.imageFit === "custom" && hasBg(event)) {
-      startImageMove(e);
+      paintSlide();
+      paintInspect();
+      whenMoved(e, (ev) => startImageMove(ev));
       return;
     }
-    armHoldMenu(e);
     paintSlide();
     paintInspect();
   });
-  slide.addEventListener("pointermove", (e) => {
-    if (!holdTimer) return;
-    if (Math.hypot(e.clientX - holdX, e.clientY - holdY) > 14) clearHold();
-  });
-  slide.addEventListener("pointerup", clearHold);
-  slide.addEventListener("pointercancel", clearHold);
   slide.addEventListener("wheel", (e) => {
     if (previewPlay) return;
     const event = ev();
@@ -900,7 +1046,7 @@ function bindSlideOnce() {
     const o = selectedItem(ev());
     if (o && o.type === "text" && !o.bind) startTextEdit(o.id);
   });
-  slide.addEventListener("contextmenu", (e) => {
+  onContextMenu(slide, (e) => {
     e.preventDefault();
     if (previewPlay) return;
     const node = e.target.closest(".ov");
@@ -1354,6 +1500,7 @@ function paintInspect() {
     box.append(h("button", { type: "button", class: "btn danger", onClick: () => removeOverlay(selected.id) }, selected.stamp ? "Retirer partout" : "Supprimer"));
   }
   const rows = layersOf(event);
+  paintPersoNav();
   if (!rows.length) return;
   const btn = h("button", {
     type: "button",
@@ -1694,7 +1841,7 @@ function build(stage) {
   }
   addFoldOpen = false;
   els.slide = h("div", { class: "slide-frame", tabindex: "0" });
-  els.inspect = h("div", { class: "overlay-inspect" });
+  els.inspect = h("div", { id: "perso-inspect", class: "overlay-inspect" });
   els.fit = h("div", { class: "chips" });
   els.sliders = h("div", { class: "sliders" });
   els.clipSlot = h("div", { class: "clip-slot" });
@@ -1816,7 +1963,7 @@ function build(stage) {
       imgFxBtn.classList.toggle("is-open", imgFxOpen);
     },
   }, "Animation de l'image");
-  els.imgTools = h("section", { class: "panel img-tools is-tight" },
+  els.imgTools = h("section", { id: "perso-image", class: "panel img-tools is-tight" },
     h("h3", {}, "Image du jour"),
     h("div", { class: "row wrap" },
       h("button", { type: "button", class: "chip", tip: "Photo ou GIF. La vidéo reste à côté.", onClick: () => els.imgFile.click() }, "Image"),
@@ -1857,8 +2004,10 @@ function build(stage) {
       paintInspect();
     },
   }, "Aperçu");
+  els.persoNav = buildPersoNav();
   els.preview = h("div", { class: "editor-preview" },
     els.slide,
+    els.persoNav,
     h("div", { class: "row wrap" },
       els.previewBtn,
       infoDot("Double-clic sur un texte pour l'écrire. Glisser, poignées, flèches, − + ✕."),
@@ -1949,7 +2098,7 @@ function build(stage) {
     h("button", { type: "button", class: "btn ghost", tip: "Ajouter un emoji.", onClick: toggleEmoji }, "+ Emoji"),
   );
   const dayPanel = event || currentLibraryId
-    ? h("section", { class: "panel is-tight" },
+    ? h("section", { id: "perso-jour", class: "panel is-tight" },
       h("h3", {}, currentLibraryId ? "Le modèle" : "Le jour"),
       h("div", { class: currentLibraryId ? "" : "day-pair" },
         field("Titre", titleInput),
@@ -2067,6 +2216,7 @@ export function mountStudio(stage, ctx) {
   currentLibraryId = ctx?.payload?.libraryId || null;
   currentId = ctx?.payload?.id || null;
   selectedOverlayId = null;
+  persoFocus = null;
   dragging = false;
   editingText = false;
   addFoldOpen = false;
@@ -2125,9 +2275,14 @@ export function unmountStudio() {
   clockTimer = null;
   unsub?.();
   unsub = null;
+  addFoldOpen = false;
+  removeAddFold();
+  document.querySelectorAll(".emoji-pop.on-slide").forEach((n) => n.remove());
   closeContextMenu();
   if (feature._onKey) window.removeEventListener("keydown", feature._onKey);
   feature._onKey = null;
+  if (feature._onFoldDown) document.removeEventListener("pointerdown", feature._onFoldDown, true);
+  feature._onFoldDown = null;
   currentLibraryId = null;
   currentId = null;
   stageEl = null;

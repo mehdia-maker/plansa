@@ -11,12 +11,12 @@ import { api } from "../core/api.js";
 import { vault } from "../core/vault.js";
 import { shareVisual } from "../core/pair.js";
 import { shareBar } from "../core/share.js";
-import { lanInfo, pageUrl } from "../core/lan.js";
 import * as pack from "../core/pack.js";
 
 let tab = "cloud";
 let unsub = null;
 let unsubCloud = null;
+let unwatchShare = null;
 
 const FEATURE_HELP = {
   agenda: "Calendrier mois / semaine",
@@ -37,6 +37,8 @@ const FEATURE_HELP = {
 };
 
 function paint() {
+  unwatchShare?.();
+  unwatchShare = null;
   const root = document.getElementById("settings-root");
   if (!root) return;
   const s = store.get();
@@ -112,16 +114,6 @@ function whereLabel() {
   return "cet appareil (navigateur)";
 }
 
-let lanCache = null;
-function refreshLan() {
-  lanInfo().then((info) => {
-    const key = info?.url || "";
-    if (lanCache?.url === key) return;
-    lanCache = info || { url: pageUrl(), loop: true };
-    if (document.getElementById("settings-root") && tab === "cloud") paint();
-  }).catch(() => {});
-}
-
 function quotaBar(used, max) {
   const pct = Math.min(100, Math.round((used / Math.max(1, max)) * 100));
   return h("div", { class: "quota", title: `${fmtBytes(used)} / ${fmtBytes(max)}` },
@@ -147,20 +139,13 @@ function cloudForm() {
     spellcheck: "false",
     onChange: (e) => setClientId(e.target.value),
   });
-  const online = pack.isPublicHttps();
-  if (online && !pack.shareUrl()) {
-    pack.ensure(store.get()).then(() => {
-      if (document.getElementById("settings-root") && tab === "cloud") paint();
-    }).catch(() => {});
-  }
-  if (!online) refreshLan();
-  const shareUrl = online ? (pack.shareUrl() || pageUrl()) : (lanCache?.url || pageUrl());
+  const shareUrl = pack.shareUrl();
+  const visual = shareVisual(shareUrl, { loop: false, online: true });
+  unwatchShare = pack.watchShare((url) => visual.updateUrl?.(url));
   return h("div", { class: "col cloud-stack" },
     h("section", { class: "panel is-tight share-panel" },
-      h("h3", { class: "row" }, ico("phone"), "Téléphone", infoDot(online
-        ? "Le planning est en ligne. Le PC peut être éteint. L'écran de diffusion (tablette ou clé) reste allumé."
-        : "Les fichiers restent sur le PC. L'écran de projection peut être fermé : Lancer.bat suffit.")),
-      shareVisual(shareUrl, { loop: online ? !pack.shareUrl() : !lanCache?.lan, online }),
+      h("h3", { class: "row" }, ico("phone"), "Téléphone", infoDot("Le planning est en ligne. Le PC peut être éteint. L'écran de diffusion (tablette ou clé) reste allumé.")),
+      visual,
       h("p", { class: "muted" }, `Enregistré : ${whereLabel()}.`),
       device
         ? h("div", { class: "col share-quota" },
@@ -382,5 +367,7 @@ export const feature = {
     unsub = null;
     unsubCloud?.();
     unsubCloud = null;
+    unwatchShare?.();
+    unwatchShare = null;
   },
 };

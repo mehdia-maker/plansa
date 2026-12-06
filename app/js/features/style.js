@@ -5,7 +5,7 @@
 import { store } from "../core/store.js";
 import { uid } from "../core/id.js";
 import { uploadFile } from "../core/api.js";
-import { h, toast, infoDot } from "../core/dom.js";
+import { h, toast, infoDot, whenMoved } from "../core/dom.js";
 import { renderSlide, withVenue, isVideoMime, VIDEO_CLIP_MAX, FONTS } from "../core/slide.js";
 import {
   BOUND_PLACE, PLACE_PRESETS, blankStamp, themeOf, stampsOf, withEventAnim,
@@ -380,7 +380,7 @@ function bindPreview(slide) {
     }
     const node = e.target.closest(".ov");
     if (node) {
-      startDrag(e, node);
+      whenMoved(e, (ev) => startDrag(ev, node));
       return;
     }
     if (selectedId) {
@@ -556,7 +556,7 @@ export function paintStyleCol(root, opts = {}) {
     },
   });
   root.replaceChildren(
-    h("section", { class: "panel is-tight mix-on-image" },
+    h("section", { id: "perso-sur-image", class: "panel is-tight mix-on-image" },
       h("h3", { class: "row" }, "Sur l'image", infoDot("Calque auto ou manuel, allumez un texte, glissez, ou posez une grille.")),
       opts.layerRow || null,
       h("div", { class: "style-binds" },

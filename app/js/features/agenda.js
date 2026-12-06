@@ -5,9 +5,8 @@
  */
 import { store, blankEvent, cloneVisual, eventToLibraryItem, eventToLayoutItem } from "../core/store.js";
 import { uid } from "../core/id.js";
-import { h, toast, openContextMenu, ico } from "../core/dom.js";
+import { h, toast, openContextMenu, onContextMenu, ico } from "../core/dom.js";
 import { navigate } from "../core/nav.js";
-import { lanInfo, pageUrl } from "../core/lan.js";
 import { shareVisual } from "../core/pair.js";
 import { shareBar } from "../core/share.js";
 import * as pack from "../core/pack.js";
@@ -24,12 +23,12 @@ import { openEventEditor } from "./editor.js";
 let cursor = new Date();
 let mode = "month";
 let unsub = null;
+let unwatchShare = null;
 const ZOOM_MIN = 60;
 const ZOOM_MAX = 180;
 const ZOOM_STEP = 10;
 let zoom = 100;
 let snap = "";
-let lanCache = null;
 
 function zoomOf(v) {
   const n = Number(v);
@@ -328,7 +327,6 @@ function eventBadges(ev) {
     class: `ev-badges${mark ? " has-mark" : ""}`,
     onClick: (e) => e.stopPropagation(),
     onPointerdown: (e) => e.stopPropagation(),
-    onContextmenu: (e) => e.stopPropagation(),
   },
     h("button", {
       type: "button",
@@ -477,23 +475,13 @@ function paint() {
     ),
   );
 
-  const online = pack.isPublicHttps();
-  if (online && !pack.shareUrl()) {
-    pack.ensure(store.get()).then(() => {
-      if (document.getElementById("agenda-root")) paint();
-    }).catch(() => {});
-  }
-  if (!online && !lanCache) {
-    lanInfo().then((info) => {
-      lanCache = info || { url: pageUrl(), loop: true };
-      if (document.getElementById("agenda-root")) paint();
-    }).catch(() => {
-      lanCache = { url: pageUrl(), loop: true };
-    });
-  }
-  const shareUrl = online ? (pack.shareUrl() || pageUrl()) : (lanCache?.url || pageUrl());
+  unwatchShare?.();
+  unwatchShare = null;
+  const shareUrl = pack.shareUrl();
+  const visual = shareVisual(shareUrl, { loop: false, online: true });
+  unwatchShare = pack.watchShare((url) => visual.updateUrl?.(url));
   const share = h("section", { class: "home-share" },
-    shareVisual(shareUrl, { loop: online ? !pack.shareUrl() : !lanCache?.lan, online }),
+    visual,
     shareBar(shareUrl),
     store.featureOn("media")
       ? h("div", { class: "talk-grid" },
@@ -718,7 +706,7 @@ function renderWeek(today, weekStartsOn, ag) {
     col.addEventListener("click", (e) => {
       if (e.target === col || e.target.classList.contains("hour-slot")) openDayMenu(iso, d, e);
     });
-    col.addEventListener("contextmenu", (e) => {
+    onContextMenu(col, (e) => {
       if (e.target.closest(".week-event")) return;
       openDayMenu(iso, d, e);
     });
@@ -762,6 +750,8 @@ export const feature = {
   unmount() {
     unsub?.();
     unsub = null;
+    unwatchShare?.();
+    unwatchShare = null;
     window.removeEventListener("keydown", onZoomKey);
   },
 };

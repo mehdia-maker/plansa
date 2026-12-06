@@ -6,7 +6,7 @@
 import { store } from "../core/store.js";
 import { api, uploadFile } from "../core/api.js";
 import { uid } from "../core/id.js";
-import { h, toast, infoDot, openContextMenu, ico } from "../core/dom.js";
+import { h, toast, infoDot, openContextMenu, ico, whenMoved } from "../core/dom.js";
 import { navigate } from "../core/nav.js";
 import { renderSlide, isVideoMime, VIDEO_CLIP_MAX } from "../core/slide.js";
 import { durationMsOf } from "../core/fx.js";
@@ -439,7 +439,7 @@ function bindPreview(slide, item) {
     }
     const ov = e.target.closest(".ov");
     if (ov?.dataset.id) {
-      startOvDrag(e, ov, slide);
+      whenMoved(e, (ev) => startOvDrag(ev, ov, slide));
       return;
     }
     if (selectedOvId) {

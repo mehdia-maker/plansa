@@ -118,10 +118,10 @@ function tile(icon, title, sub, onClick) {
 }
 
 export function shareBar(url, { allowImport = false, onImport } = {}) {
-  const online = pack.isPublicHttps();
   return h("div", { class: "talk-grid share-ways" },
-    online
-      ? tile("cloud", "Lien en ligne", "PC éteint, 4G, même planning", () => pack.openShareModal())
+    tile("cloud", "Lien en ligne", "PC éteint, 4G, même planning", () => pack.openShareModal()),
+    pack.isPublicHttps()
+      ? null
       : tile("send", "Pas le même Wi-Fi", "L'autre téléphone vise un carré. Plus long s'il y a des vidéos.", () => openSendModal()),
     tile("download", "Copie USB", "Toutes les photos, même les lourdes", () => downloadCopy()),
     allowImport

@@ -12,9 +12,15 @@ const FILES_API = "https://brewpage.app/api/files";
 const IMG_MAX = 5 * 1024 * 1024;
 const VID_MAX = 20 * 1024 * 1024;
 const JSON_BYTES = 720000;
+const DEFAULT_PUBLIC = "https://agendact.onrender.com/";
 
 let ref = null;
 const files = new Map();
+let publicBase = DEFAULT_PUBLIC;
+const shareListeners = new Set();
+let keepTimer = 0;
+let keepGetState = null;
+let nudgeBusy = false;
 
 function isLoopback() {
   const host = location.hostname;
@@ -66,13 +72,72 @@ export function packKey() {
   return `${ref.ns}.${ref.id}.${ref.token}`;
 }
 
+export function publicUrl() {
+  return String(publicBase || DEFAULT_PUBLIC).replace(/\/?$/, "/");
+}
+
 export function shareUrl() {
-  if (!isOn()) return "";
-  const u = new URL(location.href);
-  u.search = "";
-  u.hash = "";
-  u.searchParams.set("pack", packKey());
+  const u = new URL(publicUrl());
+  if (isOn()) u.searchParams.set("pack", packKey());
   return u.toString();
+}
+
+function emitShare() {
+  const url = shareUrl();
+  for (const fn of shareListeners) {
+    try { fn(url); } catch { /* */ }
+  }
+}
+
+export function watchShare(fn) {
+  shareListeners.add(fn);
+  fn(shareUrl());
+  return () => shareListeners.delete(fn);
+}
+
+export async function loadPublicBase() {
+  try {
+    const r = await fetch("host.json", { cache: "no-store" });
+    if (!r.ok) return;
+    const j = await r.json();
+    if (/^https:\/\//i.test(j?.url || "")) publicBase = String(j.url).replace(/\/?$/, "/");
+  } catch { /* défaut agendact.onrender.com */ }
+}
+
+export async function nudgeShare(state) {
+  if (nudgeBusy) {
+    emitShare();
+    return shareUrl();
+  }
+  nudgeBusy = true;
+  try {
+    await ensure(state);
+    if (isOn() && state) {
+      try { await saveState(state); } catch { /* lien déjà valable */ }
+    }
+    emitShare();
+  } catch {
+    emitShare();
+  } finally {
+    nudgeBusy = false;
+  }
+  return shareUrl();
+}
+
+export function startKeepAlive(getState) {
+  keepGetState = getState;
+  if (keepTimer) return;
+  nudgeShare(typeof getState === "function" ? getState() : null);
+  keepTimer = setInterval(() => {
+    nudgeShare(typeof keepGetState === "function" ? keepGetState() : null);
+  }, 45000);
+}
+
+export function stopKeepAlive() {
+  if (keepTimer) {
+    clearInterval(keepTimer);
+    keepTimer = 0;
+  }
 }
 
 export function withQuery(href) {
@@ -246,9 +311,11 @@ function applyFiles(map) {
 }
 
 export async function init() {
+  await loadPublicBase();
   ref = fromUrl() || readLs();
   if (!isOn()) {
     ref = null;
+    emitShare();
     return;
   }
   persist();
@@ -257,10 +324,12 @@ export async function init() {
     applyFiles(doc.files);
     await hydrateFiles();
     syncUrl();
+    emitShare();
   } catch {
     if (fromUrl()) throw new Error("Lien d'agenda illisible ou expiré.");
     ref = null;
     persist();
+    emitShare();
   }
 }
 
@@ -278,7 +347,7 @@ export async function create(state) {
   };
   let res;
   try {
-    res = await fetch(`${JSON_API}?ttl=30`, {
+    res = await fetch(`${JSON_API}?ttl=365`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(doc),
@@ -293,12 +362,12 @@ export async function create(state) {
   ref = { ns: meta.namespace || "my", id: meta.id, token: meta.ownerToken };
   files.clear();
   persist();
+  emitShare();
   return ref;
 }
 
 export async function ensure(state) {
   if (isOn()) return ref;
-  if (!isPublicHttps()) return null;
   return create(state || {});
 }
 
@@ -454,8 +523,8 @@ export function shouldAdopt(state) {
 }
 
 export async function shareOrCreate(state) {
-  if (!isPublicHttps() && !isOn()) {
-    throw new Error("Ouvrez l'adresse publique https pour lier le téléphone et le PC.");
+  if (!isOn()) {
+    await ensure(state);
   }
   const st = state;
   if (!st) throw new Error("Agenda vide");
@@ -469,12 +538,13 @@ export async function shareOrCreate(state) {
     await saveState(st);
   }
   const url = shareUrl();
+  emitShare();
   if (!url) throw new Error("Lien d'agenda indisponible");
   return url;
 }
 
 export function openShareModal() {
-  const qrWrap = h("div", { class: "pair-qr-wrap" });
+  const qrWrap = h("div", { class: "pair-qr-wrap share-qr is-lg" });
   const links = urlField(shareUrl());
   const hint = h("p", { class: "lede" }, "Scannez le carré, ou copiez le lien.");
   const body = h("div", { class: "col pair-send" },
@@ -482,24 +552,32 @@ export function openShareModal() {
     qrWrap,
     links.box,
   );
+  function show(url) {
+    links.set(url);
+    try {
+      qrWrap.replaceChildren(h("a", {
+        href: url,
+        target: "_blank",
+        rel: "noopener noreferrer",
+        title: url,
+      }, qrImg(url, { size: 320, alt: "Ouvrir le planning", class: "pair-qr" })));
+    } catch {
+      qrWrap.replaceChildren(h("p", { class: "muted" }, "Copiez le lien ci-dessous."));
+    }
+  }
+  const unwatch = watchShare(show);
   openModal({
     title: "Même agenda partout",
     body,
     width: "480px",
     actions: [{ label: "Fermer", kind: "ghost" }],
+    onClose: () => unwatch(),
   });
   (async () => {
     try {
       const { store } = await import("./store.js");
-      const url = await shareOrCreate(store.get());
-      links.set(url);
-      try {
-        qrWrap.replaceChildren(qrImg(url, { size: 240, alt: "Carré à scanner", class: "pair-qr" }));
-      } catch {
-        qrWrap.replaceChildren(h("p", { class: "muted" }, "Copiez le lien ci-dessous."));
-      }
+      show(await shareOrCreate(store.get()));
     } catch (err) {
-      links.set("");
       toast(err.message || "lien impossible", "err");
     }
   })();

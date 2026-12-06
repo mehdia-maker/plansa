@@ -6,7 +6,11 @@ export function h(tag, attrs = {}, ...children) {
     if (v == null || v === false) continue;
     if (k === "class") el.className = v;
     else if (k === "style" && typeof v === "object") Object.assign(el.style, v);
-    else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (k.startsWith("on") && typeof v === "function") {
+      const type = k.slice(2).toLowerCase();
+      if (type === "contextmenu") onContextMenu(el, v);
+      else el.addEventListener(type, v);
+    }
     else if (k === "tip") {
       el.dataset.tip = String(v);
       if (!el.getAttribute("aria-label")) el.setAttribute("aria-label", String(v));
@@ -26,6 +30,192 @@ export function h(tag, attrs = {}, ...children) {
 
 export function ico(name) {
   return h("span", { class: `ico ico-${name}`, "aria-hidden": "true" });
+}
+
+const HOLD_MS = 480;
+const HOLD_PX = 14;
+const ctxHandlers = new WeakMap();
+let holdTimer = 0;
+let holdStartX = 0;
+let holdStartY = 0;
+let holdArmed = false;
+let holdLocked = false;
+let holdEl = null;
+let swallowClickUntil = 0;
+
+function isTouchPtr(e) {
+  return e.pointerType === "touch" || e.pointerType === "pen";
+}
+
+function isCoarsePointer() {
+  try {
+    return window.matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0;
+  } catch {
+    return navigator.maxTouchPoints > 0;
+  }
+}
+
+function isTypingTarget(node) {
+  return !!node?.closest?.("input, textarea, select, [contenteditable='true']");
+}
+
+function swallowClicks(ms = 700) {
+  swallowClickUntil = Math.max(swallowClickUntil, Date.now() + ms);
+}
+
+function clearHoldTimer() {
+  if (holdTimer) {
+    clearTimeout(holdTimer);
+    holdTimer = 0;
+  }
+  holdArmed = false;
+}
+
+function nearestCtxTarget(node) {
+  let el = node;
+  while (el && el !== document && el !== document.documentElement) {
+    if (ctxHandlers.has(el)) return el;
+    el = el.parentElement;
+  }
+  return null;
+}
+
+function holdFake(e, el) {
+  return {
+    type: "contextmenu",
+    clientX: e.clientX ?? holdStartX,
+    clientY: e.clientY ?? holdStartY,
+    target: e.target,
+    currentTarget: el,
+    pointerType: e.pointerType || "touch",
+    button: 0,
+    preventDefault() { e.preventDefault?.(); },
+    stopPropagation() { e.stopPropagation?.(); },
+  };
+}
+
+function fireHold(e, el) {
+  const handler = ctxHandlers.get(el);
+  if (!handler) return;
+  holdTimer = 0;
+  holdArmed = false;
+  holdLocked = true;
+  el._holdFired = true;
+  swallowClicks();
+  try { navigator.vibrate?.(12); } catch { /* pas de vibreur */ }
+  handler(holdFake(e, el));
+}
+
+function onHoldPointerDown(e) {
+  if (!isTouchPtr(e) && !(isCoarsePointer() && e.pointerType !== "mouse")) return;
+  if (e.button && e.button !== 0) return;
+  if (isTypingTarget(e.target)) return;
+  if (e.target.closest?.(".ctx-menu")) return;
+  const el = nearestCtxTarget(e.target);
+  if (!el) return;
+  if (!ctxHandlers.get(el)) return;
+  el._holdFired = false;
+  holdEl = el;
+  holdArmed = true;
+  holdStartX = e.clientX;
+  holdStartY = e.clientY;
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => fireHold(e, el), HOLD_MS);
+}
+
+function onHoldPointerMove(e) {
+  if (!holdTimer) return;
+  if (Math.hypot(e.clientX - holdStartX, e.clientY - holdStartY) > HOLD_PX) clearHoldTimer();
+}
+
+function onHoldPointerUp() {
+  const el = holdEl;
+  const fired = !!(el && el._holdFired);
+  clearHoldTimer();
+  holdLocked = false;
+  holdEl = null;
+  if (fired) {
+    swallowClicks(500);
+    setTimeout(() => { el._holdFired = false; }, 500);
+  }
+}
+
+function onNativeContextMenu(e) {
+  const el = nearestCtxTarget(e.target);
+  if (!el) return;
+  if (holdArmed || el._holdFired || Date.now() < swallowClickUntil || isCoarsePointer()) {
+    e.preventDefault();
+  }
+}
+
+let holdBound = false;
+export function ensureHold() {
+  if (holdBound || typeof document === "undefined") return;
+  holdBound = true;
+  document.addEventListener("pointerdown", onHoldPointerDown, true);
+  document.addEventListener("pointermove", onHoldPointerMove, true);
+  document.addEventListener("pointerup", onHoldPointerUp, true);
+  document.addEventListener("pointercancel", onHoldPointerUp, true);
+  document.addEventListener("contextmenu", onNativeContextMenu, true);
+  document.addEventListener("click", (e) => {
+    if (Date.now() < swallowClickUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+}
+
+/** Clic droit souris, appui prolongé tactile / stylet — même menu. */
+export function onContextMenu(el, handler) {
+  if (!el || typeof handler !== "function") return el;
+  ensureHold();
+  const already = ctxHandlers.has(el);
+  ctxHandlers.set(el, handler);
+  el.classList.add("has-ctx");
+  if (already) return el;
+  el.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    const fn = ctxHandlers.get(el);
+    if (holdArmed || el._holdFired || Date.now() < swallowClickUntil) {
+      e.stopPropagation();
+      return;
+    }
+    if (isCoarsePointer() && e.button !== 2) {
+      e.stopPropagation();
+      return;
+    }
+    fn?.(e);
+  });
+  return el;
+}
+
+/** Sur tactile, n'appelle start qu'après un vrai glisser (l'appui prolongé garde le menu). */
+export function whenMoved(e, start, px = HOLD_PX) {
+  if (!isTouchPtr(e) && e.pointerType === "mouse") {
+    start(e);
+    return;
+  }
+  if (!isTouchPtr(e) && !isCoarsePointer()) {
+    start(e);
+    return;
+  }
+  const sx = e.clientX;
+  const sy = e.clientY;
+  const root = e.currentTarget;
+  const move = (ev) => {
+    if (Math.hypot(ev.clientX - sx, ev.clientY - sy) <= px) return;
+    stop();
+    if (root?._holdFired || holdLocked || Date.now() < swallowClickUntil) return;
+    start(ev);
+  };
+  const stop = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", stop);
+    window.removeEventListener("pointercancel", stop);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", stop);
+  window.addEventListener("pointercancel", stop);
 }
 
 export function clear(el) {
@@ -141,6 +331,8 @@ export function openContextMenu(e, items) {
   e?.preventDefault?.();
   e?.stopPropagation?.();
   closeContextMenu();
+  const fromHold = e?.pointerType === "touch" || e?.pointerType === "pen"
+    || e?.currentTarget?._holdFired || holdLocked || holdArmed;
   const menu = h("div", { class: "ctx-menu", role: "menu" });
   for (const item of items || []) {
     if (!item || item.sep) {
@@ -159,6 +351,11 @@ export function openContextMenu(e, items) {
       type: "button",
       class: `ctx-item${item.danger ? " is-danger" : ""}`,
       onClick: (ev) => {
+        if (menu.dataset.hold === "1") {
+          ev.preventDefault();
+          ev.stopPropagation();
+          return;
+        }
         ev.stopPropagation();
         if (!item.keepOpen) closeContextMenu();
         item.onClick?.();
@@ -172,6 +369,11 @@ export function openContextMenu(e, items) {
           class: "ctx-side",
           title: item.side.label,
           onClick: (ev) => {
+            if (menu.dataset.hold === "1") {
+              ev.preventDefault();
+              ev.stopPropagation();
+              return;
+            }
             ev.stopPropagation();
             closeContextMenu();
             item.side.onClick?.();
@@ -185,6 +387,17 @@ export function openContextMenu(e, items) {
   }
   placeContextMenu(menu, e.clientX, e.clientY);
   ctxMenu = menu;
+  if (fromHold) {
+    menu.dataset.hold = "1";
+    swallowClicks();
+    const release = () => {
+      window.removeEventListener("pointerup", release, true);
+      setTimeout(() => {
+        if (ctxMenu === menu) menu.dataset.hold = "";
+      }, 80);
+    };
+    window.addEventListener("pointerup", release, true);
+  }
   ctxCloser = (ev) => {
     if (ev.type === "keydown" && ev.key !== "Escape") return;
     if (ev.type === "pointerdown" && menu.contains(ev.target)) return;
@@ -260,6 +473,7 @@ function showTip(el) {
 }
 
 export function initTips() {
+  ensureHold();
   document.addEventListener("pointerover", (e) => {
     const el = e.target?.closest?.("[data-tip]");
     if (!el) return;

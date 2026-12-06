@@ -6,7 +6,7 @@
 import { store } from "./core/store.js";
 import { cloud } from "./core/cloud.js";
 import { api } from "./core/api.js";
-import { h, toast, openContextMenu, closeContextMenu } from "./core/dom.js";
+import { h, toast, openContextMenu, closeContextMenu, onContextMenu, whenMoved, ensureHold } from "./core/dom.js";
 import { uid } from "./core/id.js";
 import { renderSlide, withVenue, EMOJIS, INFO_BINDS, FONTS, overlayText, autoTextsOn, manualTextsOn, tickClockOverlays } from "./core/slide.js";
 import { withEventAnim, stampsOf, bindStamp, imageStamp, BOUND_PLACE, themeOf } from "./core/style.js";
@@ -844,18 +844,18 @@ function bindEdit(frame) {
     }
     const chrome = e.target.closest("[data-chrome]");
     if (chrome) {
-      startChromeDrag(e, chrome, chrome.dataset.chrome);
+      whenMoved(e, (ev) => startChromeDrag(ev, chrome, chrome.dataset.chrome));
       return;
     }
     const node = e.target.closest(".ov");
     if (node) {
-      startDrag(e, node);
+      whenMoved(e, (ev) => startDrag(ev, node));
       return;
     }
     if (selectedChrome) pickChrome(null);
     if (selectedId) selectOnSlide(null);
   });
-  frame.addEventListener("contextmenu", (e) => {
+  onContextMenu(frame, (e) => {
     e.preventDefault();
     if (!editing) return;
     const chrome = e.target.closest("[data-chrome]");
@@ -1227,6 +1227,7 @@ function setEditing(on) {
 }
 
 async function boot() {
+  ensureHold();
   await cloud.init();
   await api.prepare();
   await store.load();
@@ -1290,9 +1291,9 @@ async function boot() {
     if (e.target.closest(".chrome-del, #fs")) return;
     const hit = e.target.closest("[data-chrome]");
     if (!hit) return;
-    startChromeDrag(e, hit, hit.dataset.chrome);
+    whenMoved(e, (ev) => startChromeDrag(ev, hit, hit.dataset.chrome));
   });
-  meta.addEventListener("contextmenu", (e) => {
+  onContextMenu(meta, (e) => {
     if (!editing) return;
     const hit = e.target.closest("[data-chrome]");
     if (!hit) return;

@@ -106,7 +106,7 @@ export const api = {
   async prepare() {
     await probeLocal();
     await pack.init();
-    if (pack.isPublicHttps() && !cloud.isOn()) {
+    if (!cloud.isOn()) {
       try {
         await pack.ensure({});
         pack.syncUrl();
