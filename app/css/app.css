@@ -476,6 +476,7 @@ img { max-width: 100%; }
   background: var(--paper);
   color: #111110;
 }
+.chip.danger { color: #f0b4aa; }
 
 .field { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
 .field.compact span, .label {
@@ -898,7 +899,7 @@ input[type="checkbox"]:focus-visible { box-shadow: var(--focus); }
   color: var(--copper);
   text-shadow: none;
 }
-.slide.is-preview .slide-plus, .slide.is-preview .ov-handle, .slide.is-preview .img-handle, .slide.is-preview .ov-bar { display: none; }
+.slide.is-preview .slide-plus, .slide.is-preview .slide-del, .slide.is-preview .ov-handle, .slide.is-preview .img-handle, .slide.is-preview .ov-bar { display: none; }
 .slide.is-preview .ov-stamp { outline: none; }
 .slide.is-preview .ov-stamp::after { display: none; }
 .ov-image.is-selected { padding: 0; }
@@ -1070,6 +1071,26 @@ input[type="checkbox"]:focus-visible { box-shadow: var(--focus); }
   background: rgba(12, 11, 9, 0.35);
 }
 .slide-plus.is-corner:hover { opacity: 0.92; background: rgba(12, 11, 9, 0.7); }
+.slide-del {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 26;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  font-size: 22px;
+  line-height: 1;
+  color: #fff;
+  cursor: pointer;
+  background: rgba(12, 11, 9, 0.62);
+  opacity: 0.92;
+}
+.slide-del:hover, .slide-del:focus {
+  opacity: 1;
+  background: rgba(150, 42, 32, 0.92);
+}
 .add-fold {
   position: absolute;
   right: 16px;
@@ -2385,4 +2406,14 @@ input.is-ghost:focus {
   .icon-btn, .btn.chev { min-width: 44px; min-height: 44px; }
   .day-add { opacity: 1; width: 44px; height: 44px; }
   button, .chip, .rail-item { touch-action: manipulation; }
+  .slide-del, .slide-plus.is-corner {
+    width: 52px;
+    height: 52px;
+    opacity: 1;
+  }
+  .ov-bar button {
+    min-width: 44px;
+    height: 44px;
+    font-size: 18px;
+  }
 }

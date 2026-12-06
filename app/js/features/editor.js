@@ -28,6 +28,28 @@ let imgFxOpen = false;
 let layersOpen = false;
 let clockTimer = null;
 let els = {};
+let holdTimer = 0;
+let holdX = 0;
+let holdY = 0;
+
+function clearHold() {
+  if (holdTimer) {
+    clearTimeout(holdTimer);
+    holdTimer = 0;
+  }
+}
+
+function armHoldMenu(e) {
+  if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
+  holdX = e.clientX;
+  holdY = e.clientY;
+  clearHold();
+  holdTimer = setTimeout(() => {
+    holdTimer = 0;
+    addFoldOpen = true;
+    paintSlide();
+  }, 520);
+}
 
 function itemToEvent(item) {
   if (!item) return null;
@@ -208,7 +230,30 @@ function nextZ() {
   return rows.length + 1;
 }
 
+function clearBg() {
+  const cur = ev();
+  if (!cur) return;
+  patch({
+    imageId: null,
+    imageMime: null,
+    videoId: null,
+    videoMime: null,
+    clipStart: 0,
+    clipDur: VIDEO_CLIP_MAX,
+    mediaDur: null,
+    showMedia: "auto",
+  });
+  if (selectedOverlayId === "__bg__") selectedOverlayId = null;
+  paintFit();
+  paintInspect();
+  toast("Image retirée");
+}
+
 function removeOverlay(id) {
+  if (id === "__bg__") {
+    clearBg();
+    return;
+  }
   if (isStamp(id)) {
     writeStamps(stamps().filter((s) => s.id !== id));
     if (selectedOverlayId === id) selectedOverlayId = null;
@@ -664,7 +709,10 @@ function paintSlide() {
   slide.classList.toggle("is-preview", previewPlay);
   if (els.previewBtn) els.previewBtn.textContent = previewPlay ? "Quitter l'aperçu" : "Aperçu";
   if (!previewPlay) {
-    if (ev() || currentLibraryId) mountPlus();
+    if (ev() || currentLibraryId) {
+      mountPlus();
+      mountSlideDel();
+    }
     mountOvBar();
   }
   placeImageTools();
@@ -723,6 +771,21 @@ function mountPlus() {
   if (addFoldOpen) slide.append(buildAddFold());
 }
 
+function mountSlideDel() {
+  const slide = els.slide;
+  const event = ev();
+  if (!slide || !event || !hasBg(event)) return;
+  slide.append(h("button", {
+    type: "button",
+    class: "slide-del",
+    tip: "Retirer l'image de ce jour.",
+    onClick: (e) => {
+      e.stopPropagation();
+      clearBg();
+    },
+  }, "✕"));
+}
+
 function buildAddFold() {
   const close = () => { addFoldOpen = false; paintSlide(); };
   const item = (label, fn) => h("button", { type: "button", class: "fold-item", onClick: () => fn() }, label);
@@ -741,6 +804,7 @@ function buildAddFold() {
     item("Maintenant", () => { addBound("clock"); close(); }),
     item("Lieu", () => { addBound("venue"); close(); }),
     item("Mise en page auto", () => { applyAutoLayout(); close(); }),
+    hasBg(ev()) ? item("Retirer l'image", () => { clearBg(); close(); }) : null,
   );
 }
 
@@ -764,7 +828,7 @@ function bindSlideOnce() {
   slide.addEventListener("pointerdown", (e) => {
     if (e.button === 2) return;
     if (previewPlay) return;
-    if (e.target.closest(".ov-edit, .slide-plus, .add-fold, .emoji-pop")) return;
+    if (e.target.closest(".ov-edit, .slide-plus, .slide-del, .add-fold, .emoji-pop, .ov-bar")) return;
     if (addFoldOpen) {
       addFoldOpen = false;
       slide.querySelector(".add-fold")?.remove();
@@ -784,15 +848,22 @@ function bindSlideOnce() {
       startOvDrag(e, node);
       return;
     }
-    selectedOverlayId = null;
     const event = ev();
+    selectedOverlayId = hasBg(event) ? "__bg__" : null;
     if (event?.imageFit === "custom" && hasBg(event)) {
       startImageMove(e);
       return;
     }
+    armHoldMenu(e);
     paintSlide();
     paintInspect();
   });
+  slide.addEventListener("pointermove", (e) => {
+    if (!holdTimer) return;
+    if (Math.hypot(e.clientX - holdX, e.clientY - holdY) > 14) clearHold();
+  });
+  slide.addEventListener("pointerup", clearHold);
+  slide.addEventListener("pointercancel", clearHold);
   slide.addEventListener("wheel", (e) => {
     if (previewPlay) return;
     const event = ev();
@@ -1001,6 +1072,7 @@ function openSlideMenu(e) {
     { sep: true },
     { label: "Image de fond", onClick: () => els.imgFile?.click() },
     { label: "Vidéo de fond", onClick: () => els.vidFile?.click() },
+    hasBg(ev()) ? { label: "Retirer l'image", danger: true, onClick: clearBg } : null,
     store.featureOn("library")
       ? { label: "Garder dans la bibliothèque", onClick: saveToLibrary }
       : null,
@@ -1149,6 +1221,11 @@ function paintInspect() {
     box.append(
       h("p", { class: "label" }, isVideoMime(bg?.mime) ? "Vidéo de fond" : "Image de fond"),
       slider("Transparence", Math.round((event.imageOpacity ?? 1) * 100), 0, 100, (v) => patch({ imageOpacity: v / 100 }), "%"),
+      h("div", { class: "row wrap" },
+        h("button", { type: "button", class: "chip", tip: "Remplacer par une photo.", onClick: () => els.imgFile?.click() }, "Changer l'image"),
+        h("button", { type: "button", class: "chip", tip: "Remplacer par une vidéo.", onClick: () => els.vidFile?.click() }, "Changer la vidéo"),
+        h("button", { type: "button", class: "btn danger", tip: "Retirer l'image de ce jour.", onClick: clearBg }, "Retirer l'image"),
+      ),
     );
   } else if (selected) {
     box.append(h("p", { class: "label row" },
@@ -1306,9 +1383,7 @@ function paintInspect() {
         }, `${row.type === "emoji" ? (row.o?.text || "☺") : row.type === "image" ? "🖼" : row.type === "bg" ? "▣" : "Aa"}  ${row.label}`),
         h("button", { type: "button", class: "icon-btn", tip: "Derrière", onClick: () => moveLayer(row.key, -1) }, "↑"),
         h("button", { type: "button", class: "icon-btn", tip: "Devant", onClick: () => moveLayer(row.key, 1) }, "↓"),
-        row.key !== "__bg__"
-          ? h("button", { type: "button", class: "icon-btn", tip: "Supprimer", onClick: () => removeOverlay(row.key) }, "✕")
-          : null,
+        h("button", { type: "button", class: "icon-btn", tip: "Supprimer", onClick: () => removeOverlay(row.key) }, "✕"),
       ),
     );
   });
@@ -1748,31 +1823,10 @@ function build(stage) {
       h("button", { type: "button", class: "chip", tip: "Vidéo, 12 s max. L'image reste à côté.", onClick: () => els.vidFile.click() }, "Vidéo"),
       h("button", {
         type: "button",
-        class: "chip",
-        tip: "Enlever la photo de fond.",
-        onClick: () => {
-          const cur = ev();
-          patch({ imageId: null, imageMime: null, showMedia: cur?.videoId ? "video" : "auto" });
-          paintFit();
-        },
-      }, "Retirer photo"),
-      h("button", {
-        type: "button",
-        class: "chip",
-        tip: "Enlever la vidéo de fond.",
-        onClick: () => {
-          const cur = ev();
-          patch({
-            videoId: null,
-            videoMime: null,
-            clipStart: 0,
-            clipDur: VIDEO_CLIP_MAX,
-            mediaDur: null,
-            showMedia: cur?.imageId ? "image" : "auto",
-          });
-          paintFit();
-        },
-      }, "Retirer vidéo"),
+        class: "chip danger",
+        tip: "Enlever la photo et la vidéo de ce jour.",
+        onClick: clearBg,
+      }, "Retirer l'image"),
     ),
     els.showMedia,
     h("label", { class: "check" },
@@ -2038,7 +2092,7 @@ export function mountStudio(stage, ctx) {
       const tag = document.activeElement?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || editingText) return;
       if (previewPlay) return;
-      if ((e.key === "Delete" || e.key === "Backspace") && selectedOverlayId && selectedOverlayId !== "__bg__") {
+      if ((e.key === "Delete" || e.key === "Backspace") && selectedOverlayId) {
         e.preventDefault();
         removeOverlay(selectedOverlayId);
         return;
