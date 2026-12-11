@@ -1983,8 +1983,26 @@ function build(stage) {
     },
   }, "Aperçu");
   els.persoNav = buildPersoNav();
+  const quickBtn = (label, tip, onClick, extra = "") => h("button", {
+    type: "button",
+    class: "quick-btn" + extra,
+    tip,
+    onClick,
+  }, label);
+  els.quickAdd = h("div", { class: "quick-add", role: "toolbar", "aria-label": "Ajouter rapidement" },
+    h("span", { class: "quick-label" }, "Ajouter"),
+    quickBtn("Image", "Photo ou GIF en fond de la diapo.", () => els.imgFile?.click()),
+    quickBtn("Vidéo", "Vidéo en fond, 12 s max.", () => els.vidFile?.click()),
+    quickBtn("+ Texte", "Écrire un texte sur l'image.", () => addOverlay("text")),
+    quickBtn("+ Emoji", "Ajouter un emoji.", (e) => toggleEmoji(e.currentTarget)),
+    quickBtn("+ Média", "Petite image, GIF ou vidéo posée sur la diapo.", () => els.ovFile?.click()),
+    quickBtn("Titre", "Afficher ou placer le titre sur l'image.", () => jumpPerso("title")),
+    quickBtn("Date", "Afficher ou placer la date sur l'image.", () => jumpPerso("date")),
+    quickBtn("Heure", "Afficher ou placer l'heure sur l'image.", () => jumpPerso("time")),
+  );
   els.preview = h("div", { class: "editor-preview" },
     els.slide,
+    event || currentLibraryId ? els.quickAdd : null,
     els.persoNav,
     h("div", { class: "row wrap" },
       els.previewBtn,

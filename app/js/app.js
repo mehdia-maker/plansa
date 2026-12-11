@@ -103,6 +103,9 @@ function syncNav() {
 function mountView() {
   const stage = document.getElementById("stage");
   mounted?.unmount?.();
+  // Un écran s'ouvre toujours en haut (l'agenda peut être descendu jusqu'au jour cliqué).
+  stage.scrollTop = 0;
+  window.scrollTo(0, 0);
   let feat = get(current.id);
   if (!feat || (feat.nav && !isOn(feat))) feat = get("agenda") || list()[0];
   mounted = feat;

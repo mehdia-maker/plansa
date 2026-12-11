@@ -123,7 +123,16 @@ export function urlField(initial = "") {
   return { box, input: live, set };
 }
 
-export function shareVisual(url, { loop = false, online = false } = {}) {
+/**
+ * Bloc QR de partage.
+ * onDemand : rien n'est affiché tant qu'on n'a pas cliqué « Générer un QR code ».
+ * makeUrl  : fabrique (et publie) le lien à encoder quand on clique.
+ * toUrl    : transforme le lien de partage en lien encodé dans le QR (page de synchronisation).
+ */
+export function shareVisual(url, {
+  loop = false, online = false, onDemand = false, shown = false,
+  makeUrl = null, toUrl = null, onShown = null,
+} = {}) {
   const titleEl = h("strong", {}, "");
   const noteEl = h("p", { class: "share-note" }, "");
   const step3El = h("span", {}, "");
@@ -133,46 +142,111 @@ export function shareVisual(url, { loop = false, online = false } = {}) {
     rel: "noopener noreferrer",
   });
   const links = urlField("");
+  const genBtn = h("button", {
+    type: "button",
+    class: "btn talk primary qr-generate",
+    onClick: () => generate(),
+  }, ico("send"), "Générer un QR code");
+  const regenBtn = h("button", {
+    type: "button",
+    class: "btn talk ghost qr-regen",
+    tip: "Refait le QR code avec le planning actuel.",
+    onClick: () => generate(true),
+  }, "Régénérer");
+  const statusEl = h("p", { class: "muted qr-status", role: "status" }, "");
+  let revealed = !onDemand || !!shown;
+  let lastUrl = url || "";
+  let busy = false;
 
   function isLive(next) {
-    return !loop && /^https:\/\//i.test(next || "");
+    return !loop && /^https:///i.test(next || "");
+  }
+
+  function encoded(next) {
+    if (!isLive(next)) return "";
+    if (typeof toUrl !== "function") return next;
+    try { return toUrl(next) || next; } catch { return next; }
+  }
+
+  function placeholder(text) {
+    qrSlot.removeAttribute("href");
+    qrSlot.removeAttribute("title");
+    qrSlot.classList.add("is-off");
+    qrSlot.replaceChildren(
+      h("div", { class: "share-scene", "aria-hidden": "true" },
+        h("i", { class: "share-scene-pc" }),
+        h("i", { class: "share-scene-phone" }),
+      ),
+      text ? h("span", { class: "qr-wait" }, text) : null,
+    );
   }
 
   function updateUrl(next) {
-    const live = isLive(next);
+    if (next != null) lastUrl = next;
+    const live = isLive(lastUrl);
+    const target = encoded(lastUrl);
     titleEl.textContent = online || live ? "Même agenda partout" : "Ouvrir sur le téléphone";
     noteEl.textContent = online || live
       ? "Le PC peut être éteint. C'est le même planning en 4G."
       : "Les photos restent sur le PC. WhatsApp n'a pas à les porter.";
+    qrSlot.replaceChildren();
+    if (!revealed) {
+      step3El.textContent = "Cliquez sur « Générer un QR code »";
+      placeholder("QR code");
+      links.set("");
+      links.box.hidden = true;
+      genBtn.hidden = false;
+      regenBtn.hidden = true;
+      return;
+    }
+    genBtn.hidden = true;
+    links.box.hidden = false;
+    regenBtn.hidden = !onDemand;
     step3El.textContent = live
       ? "Visez le carré, ou copiez le lien"
       : (online ? "Le lien arrive tout seul" : "Le carré arrive quand le PC est allumé");
-    qrSlot.replaceChildren();
-    if (live) {
+    if (live && target) {
       qrSlot.classList.remove("is-off");
-      qrSlot.href = next;
-      qrSlot.title = next;
+      qrSlot.href = target;
+      qrSlot.title = target;
       try {
-        qrSlot.append(qrImg(next, {
+        qrSlot.append(qrImg(target, {
           size: 320,
-          alt: "Ouvrir le planning — visez avec l'appareil photo",
+          alt: "Synchroniser le planning — visez avec l'appareil photo",
           class: "pair-qr",
         }));
       } catch {
         qrSlot.append(h("p", { class: "muted" }, "Copiez le lien ci-dessous."));
       }
     } else {
-      qrSlot.removeAttribute("href");
-      qrSlot.removeAttribute("title");
-      qrSlot.classList.add("is-off");
-      qrSlot.append(
-        h("div", { class: "share-scene", "aria-hidden": "true" },
-          h("i", { class: "share-scene-pc" }),
-          h("i", { class: "share-scene-phone" }),
-        ),
-      );
+      placeholder("");
     }
-    links.set(live ? next : "");
+    links.set(live ? target : "");
+  }
+
+  async function generate(again = false) {
+    if (busy) return;
+    busy = true;
+    genBtn.disabled = true;
+    regenBtn.disabled = true;
+    statusEl.textContent = "Génération du QR code…";
+    try {
+      let next = lastUrl;
+      if (typeof makeUrl === "function") next = await makeUrl();
+      if (!isLive(next)) throw new Error("Lien de synchronisation indisponible. Vérifiez la connexion internet.");
+      revealed = true;
+      updateUrl(next);
+      onShown?.(next);
+      statusEl.textContent = "";
+      toast(again ? "QR code régénéré" : "QR code généré");
+    } catch (err) {
+      statusEl.textContent = err?.message || "QR code impossible";
+      toast(err?.message || "QR code impossible", "err");
+    } finally {
+      busy = false;
+      genBtn.disabled = false;
+      regenBtn.disabled = false;
+    }
   }
 
   const board = h("div", { class: "share-board" },
@@ -186,11 +260,15 @@ export function shareVisual(url, { loop = false, online = false } = {}) {
           step("camera", "2", "Ouvrez l'appareil photo"),
           step("check", "3", step3El),
         ),
+        h("div", { class: "row wrap qr-actions" }, genBtn, regenBtn),
+        statusEl,
       ),
     ),
     links.box,
   );
   board.updateUrl = updateUrl;
+  board.generate = generate;
+  board.isRevealed = () => revealed;
   updateUrl(url);
   return board;
 }

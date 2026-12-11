@@ -2563,3 +2563,42 @@ a.share-qr:hover { outline: 2px solid var(--copper); }
     font-size: 18px;
   }
 }
+
+/* QR à la demande */
+.qr-actions { margin-top: 6px; }
+.qr-actions .btn[hidden], .share-link-box[hidden] { display: none !important; }
+.qr-generate { min-height: 44px; font-weight: 600; }
+.qr-status:empty { display: none; }
+.share-qr.is-off .qr-wait { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; opacity: .7; }
+.sync-landed { border-color: var(--copper); }
+.sync-landed h3 { margin: 0 0 6px; }
+
+/* Barre d'ajout rapide sous l'aperçu de l'éditeur */
+.quick-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.quick-label {
+  font-size: 12px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  opacity: .65;
+  margin-right: 2px;
+}
+.quick-btn {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line, #2a2a2a);
+  background: #1b1a18;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.quick-btn:hover, .quick-btn:focus-visible { border-color: var(--copper); }
+@media (max-width: 720px) {
+  .quick-btn { min-height: 44px; }
+}

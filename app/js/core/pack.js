@@ -82,6 +82,29 @@ export function shareUrl() {
   return u.toString();
 }
 
+/** Lien du QR : ouvre la page de synchronisation (Paramètres → Appareils) avec ce planning. */
+export function syncPageUrl() {
+  const u = new URL(shareUrl());
+  u.searchParams.set("view", "settings");
+  u.searchParams.set("sync", "1");
+  return u.toString();
+}
+
+const QR_SHOWN = "agendact-qr-shown";
+
+/** Le QR a-t-il déjà été généré (bouton) pour ce planning, sur cet appareil ? */
+export function qrShown() {
+  if (!isOn()) return false;
+  try { return localStorage.getItem(QR_SHOWN) === packKey(); } catch { return false; }
+}
+
+export function setQrShown(on) {
+  try {
+    if (on && isOn()) localStorage.setItem(QR_SHOWN, packKey());
+    else localStorage.removeItem(QR_SHOWN);
+  } catch { /* stockage indisponible */ }
+}
+
 function emitShare() {
   const url = shareUrl();
   for (const fn of shareListeners) {
@@ -553,6 +576,7 @@ export function openShareModal() {
     links.box,
   );
   function show(url) {
+    if (url && isOn()) url = syncPageUrl();
     links.set(url);
     try {
       qrWrap.replaceChildren(h("a", {

@@ -478,7 +478,15 @@ function paint() {
   unwatchShare?.();
   unwatchShare = null;
   const shareUrl = pack.shareUrl();
-  const visual = shareVisual(shareUrl, { loop: false, online: true });
+  const visual = shareVisual(shareUrl, {
+    loop: false,
+    online: true,
+    onDemand: true,
+    shown: pack.qrShown(),
+    makeUrl: () => pack.shareOrCreate(store.get()),
+    toUrl: () => pack.syncPageUrl(),
+    onShown: () => pack.setQrShown(true),
+  });
   unwatchShare = pack.watchShare((url) => visual.updateUrl?.(url));
   const share = h("section", { class: "home-share" },
     visual,

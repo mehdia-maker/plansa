@@ -437,7 +437,10 @@ export function openContextMenu(e, items, opts = {}) {
   }
   placeContextMenu(menu, e.clientX, e.clientY, opts);
   ctxMenu = menu;
-  if (fromHold) {
+  // Menu ouvert par un simple toucher (bouton + ou numéro du jour) : le doigt est déjà
+  // relevé, donc le toucher suivant sur un choix doit marcher du premier coup.
+  const openedByTap = e?.type === "click";
+  if (fromHold && !openedByTap) {
     menu.dataset.hold = "1";
     swallowClicks();
     const release = () => {

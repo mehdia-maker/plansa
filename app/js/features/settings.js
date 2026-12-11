@@ -140,9 +140,26 @@ function cloudForm() {
     onChange: (e) => setClientId(e.target.value),
   });
   const shareUrl = pack.shareUrl();
-  const visual = shareVisual(shareUrl, { loop: false, online: true });
+  const visual = shareVisual(shareUrl, {
+    loop: false,
+    online: true,
+    onDemand: true,
+    shown: pack.qrShown(),
+    makeUrl: () => pack.shareOrCreate(store.get()),
+    toUrl: () => pack.syncPageUrl(),
+    onShown: () => pack.setQrShown(true),
+  });
   unwatchShare = pack.watchShare((url) => visual.updateUrl?.(url));
+  const synced = new URLSearchParams(location.search).get("sync") === "1";
   return h("div", { class: "col cloud-stack" },
+    synced
+      ? h("section", { class: "panel is-tight sync-landed", role: "status" },
+        h("h3", { class: "row" }, ico("check"), "Synchronisation"),
+        h("p", { class: "lede" }, pack.isOn()
+          ? "Cet appareil est relié au même planning. Ce que vous modifiez ici se retrouve sur vos autres appareils."
+          : "Le lien de synchronisation n'a pas pu être lu. Vérifiez la connexion internet, puis rescannez le QR code."),
+      )
+      : null,
     h("section", { class: "panel is-tight share-panel" },
       h("h3", { class: "row" }, ico("phone"), "Téléphone", infoDot("Le planning est en ligne. Le PC peut être éteint. L'écran de diffusion (tablette ou clé) reste allumé.")),
       visual,
